@@ -1,0 +1,86 @@
+{
+  "name": "futsaltuga-launcher",
+  "version": "1.1.8",
+  "description": "Launcher oficial exclusivo da sala FutsalTuga (HaxBall)",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder --win --publish never",
+    "build:portable": "electron-builder --win portable --publish never",
+    "build:installer": "electron-builder --win nsis --publish never",
+    "publish": "electron-builder --win --publish always"
+  },
+  "author": "FutsalTuga",
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^35.0.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.futsaltuga.launcher",
+    "productName": "FutsalTuga Launcher",
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "Crisar004",
+        "repo": "futsaltuga-launcher",
+        "releaseType": "release"
+      }
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "i18n.js",
+      "discord-rpc.js",
+      "preload.js",
+      "webview-preload.js",
+      "renderer.js",
+      "index.html",
+      "styles.css",
+      "vendor/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "assets/icon.ico",
+        "to": "icon.ico"
+      }
+    ],
+    "win": {
+      "icon": "assets/icon.ico",
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "portable": {
+      "artifactName": "FutsalTuga-Launcher-${version}-Portable.exe"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "FutsalTuga Launcher",
+      "installerIcon": "assets/icon.ico",
+      "uninstallerIcon": "assets/icon.ico",
+      "artifactName": "FutsalTuga-Launcher-Setup-${version}.exe"
+    }
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  }
+}

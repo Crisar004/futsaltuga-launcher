@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FutsalTuga Launcher</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- PRIMEIRO ARRANQUE: ESCOLHA DE IDIOMA -->
+  <div id="lang-onboarding-overlay" class="lang-onboarding-overlay hidden">
+    <div class="lang-onboarding-card">
+      <div class="lang-onboarding-badge">⚽ FUTSALTUGA LAUNCHER</div>
+      <h2>Escolhe o teu idioma · Elige tu idioma</h2>
+      <p>Esta escolha fica guardada para as próximas vezes (podes alterar depois em Ajustes).<br />Esta selección se guardará para la próxima vez (puedes cambiarla luego en Ajustes).</p>
+      <div class="lang-choice-grid">
+        <button type="button" class="lang-choice-btn" data-choose-lang="pt">
+          <span class="lang-flag">🇵🇹</span>
+          <span class="lang-name">Português</span>
+          <span class="lang-sub">Interface em Português</span>
+        </button>
+        <button type="button" class="lang-choice-btn" data-choose-lang="es">
+          <span class="lang-flag">🇪🇸</span>
+          <span class="lang-name">Español</span>
+          <span class="lang-sub">Interfaz en Español</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <main class="workspace">
+    <!-- HUB FUTSALTUGA (F10) -->
+    <section id="hub-overlay" class="hub-overlay hidden">
+      <header class="hub-header">
+        <div class="hub-title-group">
+          <span class="brand-badge">⚽</span>
+          <div>
+            <h1>HUB FUTSALTUGA</h1>
+            <span id="hub-room-summary" class="hub-sub">A carregar dados da sala…</span>
+          </div>
+        </div>
+        <div class="hub-header-actions">
+          <button id="btn-hub-refresh" class="btn btn-secondary">🔄 Atualizar</button>
+          <button id="btn-hub-close" class="btn btn-primary">✕ Voltar ao Jogo (F10)</button>
+        </div>
+      </header>
+
+      <nav class="hub-nav">
+        <button class="hub-tab-btn active" data-hub-tab="profile">👤 Perfil &amp; H2H</button>
+        <button class="hub-tab-btn" data-hub-tab="rankings">🏆 Rankings &amp; Season</button>
+        <button class="hub-tab-btn" data-hub-tab="shop">🪙 Loja &amp; Missões</button>
+        <button class="hub-tab-btn" data-hub-tab="vip">🎨 Kits, VIP &amp; Conta</button>
+        <button class="hub-tab-btn" data-hub-tab="goals">🎬 Golos</button>
+        <button class="hub-tab-btn" data-hub-tab="mod">🛡️ Moderação</button>
+      </nav>
+
+      <div class="hub-body">
+        <!-- HUB TAB 1: PERFIL & H2H -->
+        <div id="hub-tab-profile" class="hub-pane active">
+          <div class="hub-search-bar profile-search-bar">
+            <div class="search-input-wrap">
+              <span class="search-ico">🔍</span>
+              <input id="hub-profile-input" class="hub-input" type="text" placeholder="Pesquisar nick do jogador (ex: kitopt3)..." />
+            </div>
+            <button id="btn-hub-profile-search" class="btn btn-primary">Ver Perfil</button>
+            <button id="btn-hub-profile-me" class="btn btn-secondary">👤 Meu Perfil</button>
+          </div>
+          <div id="hub-profile-content" class="profile-stack">
+            <div class="hub-empty">Procura um nick para ver stats completas, duplas, rivais e histórico.</div>
+          </div>
+
+          <div class="hub-card h2h-box">
+            <div class="h2h-header-row">
+              <div class="hub-card-hdr" style="margin-bottom:0;">⚔️ Comparador Direto (H2H &amp; Dupla)</div>
+              <div id="hub-h2h-quick" class="h2h-quick-chips"></div>
+            </div>
+            <div class="h2h-inputs">
+              <input id="hub-h2h-a" class="hub-input" type="text" placeholder="Jogador A" />
+              <button id="btn-hub-h2h-swap" class="btn btn-secondary h2h-swap-btn" title="Trocar Jogador A e B">⇄</button>
+              <input id="hub-h2h-b" class="hub-input" type="text" placeholder="Jogador B" />
+              <button id="btn-hub-h2h-go" class="btn btn-primary">Comparar</button>
+            </div>
+            <div id="hub-h2h-result" class="h2h-result"></div>
+          </div>
+        </div>
+
+        <!-- HUB TAB 2: RANKINGS & SEASON -->
+        <div id="hub-tab-rankings" class="hub-pane">
+          <div id="hub-season-banner" class="hub-card season-banner"></div>
+          <div class="rk-toolbar">
+            <div class="rk-cats" id="hub-rk-cats">
+              <button class="rk-cat-btn active" data-cat="elo">ELO (Top 100)</button>
+              <button class="rk-cat-btn" data-cat="rating">⭐ Rating</button>
+              <button class="rk-cat-btn" data-cat="goals">⚽ Golos</button>
+              <button class="rk-cat-btn" data-cat="assists">👟 Assists</button>
+              <button class="rk-cat-btn" data-cat="saves">🧤 Defesas</button>
+              <button class="rk-cat-btn" data-cat="gks">🥅 GKs</button>
+              <button class="rk-cat-btn" data-cat="interceptions">🧲 Interceções</button>
+              <button class="rk-cat-btn" data-cat="mvp">🏅 MVPs</button>
+              <button class="rk-cat-btn" data-cat="coins">🪙 Moedas</button>
+              <button class="rk-cat-btn" data-cat="today">📅 Jogos Hoje</button>
+              <button class="rk-cat-btn" data-cat="pk">🎯 Penáltis</button>
+              <button class="rk-cat-btn" data-cat="ot">⏱️ OT</button>
+              <button class="rk-cat-btn" data-cat="duos">🤝 Duplas</button>
+              <button class="rk-cat-btn" data-cat="rivals">⚔️ Rivais</button>
+              <button class="rk-cat-btn" data-cat="worst">📉 Worst ELO</button>
+            </div>
+            <input id="hub-rk-search" class="hub-input rk-search" type="text" placeholder="Filtrar jogador..." />
+          </div>
+          <div id="hub-rk-table-wrap" class="hub-scroll hub-table-wrap"></div>
+        </div>
+
+        <!-- HUB TAB 3: LOJA & MISSÕES -->
+        <div id="hub-tab-shop" class="hub-pane">
+          <div id="hub-shop-wallet" class="hub-card wallet-banner"></div>
+          <div class="hub-two-col">
+            <div class="hub-card">
+              <div class="hub-card-hdr">🛒 Loja da Sala (compra direta no chat)</div>
+              <div class="shop-grid">
+                <div class="shop-item">
+                  <div class="shop-item-top"><span>🎁 Caixa Mistério</span><span class="price">2000 🪙</span></div>
+                  <p>VIP 3d/7d, Jackpot até 7000🪙, Boost ELO, Avatar ou !cut.</p>
+                  <button class="btn btn-secondary hub-cmd-btn" data-cmd="!caixa" data-price="2000">Abrir Caixa</button>
+                </div>
+                <div class="shop-item">
+                  <div class="shop-item-top"><span>⚡ Boost ELO (1h)</span><span class="price">3000 🪙</span></div>
+                  <p>+50% ELO nas vitórias e bónus MVP durante 1 hora.</p>
+                  <button class="btn btn-secondary hub-cmd-btn" data-cmd="!boostelomoedas" data-price="3000">Comprar Boost</button>
+                </div>
+                <div class="shop-item">
+                  <div class="shop-item-top"><span>🛡️ Proteção Low ELO</span><span class="price">3000 🪙</span></div>
+                  <p>Impede até 3 expulsões por low ELO.</p>
+                  <button class="btn btn-secondary hub-cmd-btn" data-cmd="!protecaomoedas" data-price="3000">Comprar 3× Proteção</button>
+                </div>
+                <div class="shop-item">
+                  <div class="shop-item-top"><span>✂️ Créditos !cut (5×)</span><span class="price">2500 🪙</span></div>
+                  <p>5 usos do comando !cut para cortar fila em segurança.</p>
+                  <button class="btn btn-secondary hub-cmd-btn" data-cmd="!cutmoedas" data-price="2500">Comprar 5× Cut</button>
+                </div>
+                <div class="shop-item">
+                  <div class="shop-item-top"><span>🎭 Avatar Custom (30d)</span><span class="price">1000 🪙</span></div>
+                  <p>Permite usar !avatar personalizado durante 30 dias.</p>
+                  <button class="btn btn-secondary hub-cmd-btn" data-cmd="!avatarmoedas" data-price="1000">Comprar Avatar</button>
+                </div>
+                <div class="shop-item">
+                  <div class="shop-item-top"><span>💎 VIP Mensal (30d)</span><span class="price">20000 🪙</span></div>
+                  <p>Cor no chat, kits, avatar, prioridade e bónus de prémio.</p>
+                  <button class="btn btn-secondary hub-cmd-btn" data-cmd="!vipmoedas" data-price="20000">Comprar VIP 30d</button>
+                </div>
+              </div>
+              <div id="hub-shop-feedback" class="hub-shop-feedback hidden"></div>
+            </div>
+
+            <div class="hub-card">
+              <div class="hub-card-hdr">🎯 Missões Diárias (3v3 Ranked)</div>
+              <div id="hub-missions-list" class="missions-list"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- HUB TAB 4: KITS, VIP & CONTA -->
+        <div id="hub-tab-vip" class="hub-pane">
+          <div class="hub-two-col">
+            <div class="hub-col-stack">
+              <div class="hub-card">
+                <div class="hub-card-hdr">🎨 Cor do Nome VIP (!vipcolor)</div>
+                <div class="vip-color-grid">
+                  <button class="vip-swatch hub-cmd-btn" data-cmd="!vipcolor azul" style="--sw:#00B4FF;">Azul VIP</button>
+                  <button class="vip-swatch hub-cmd-btn" data-cmd="!vipcolor rosa" style="--sw:#FF69B4;">Rosa</button>
+                  <button class="vip-swatch hub-cmd-btn" data-cmd="!vipcolor roxo" style="--sw:#9370DB;">Roxo</button>
+                  <button class="vip-swatch hub-cmd-btn" data-cmd="!vipcolor dourado" style="--sw:#FFD700;">Dourado</button>
+                  <button class="vip-swatch hub-cmd-btn" data-cmd="!vipcolor verde" style="--sw:#00FF88;">Verde</button>
+                  <button class="vip-swatch hub-cmd-btn" data-cmd="!vipcolor ciano" style="--sw:#00CED1;">Ciano</button>
+                  <button class="vip-swatch hub-cmd-btn" data-cmd="!vipcolor coral" style="--sw:#FF6347;">Coral</button>
+                  <button class="vip-swatch hub-cmd-btn" data-cmd="!vipcolor lima" style="--sw:#32CD32;">Lima</button>
+                  <button class="vip-swatch hub-cmd-btn" data-cmd="!vipcolor magenta" style="--sw:#FA58DF;">Magenta</button>
+                </div>
+              </div>
+
+              <div class="hub-card">
+                <div class="hub-card-hdr">🎭 Avatar &amp; Kits VIP</div>
+                <div class="bet-row" style="margin-bottom:8px;">
+                  <input id="hub-avatar-input" class="hub-input" type="text" maxlength="2" placeholder="Ex: ⚽ ou 99" />
+                  <button id="btn-hub-avatar-set" class="btn btn-primary">Aplicar !avatar</button>
+                  <button class="btn btn-secondary hub-cmd-btn" data-cmd="!avatar clear">Limpar</button>
+                </div>
+                <div class="preset-row">
+                  <button class="btn btn-secondary hub-cmd-btn" data-cmd="!avatar ⚽">⚽</button>
+                  <button class="btn btn-secondary hub-cmd-btn" data-cmd="!avatar 🔥">🔥</button>
+                  <button class="btn btn-secondary hub-cmd-btn" data-cmd="!avatar 👑">👑</button>
+                  <button class="btn btn-secondary hub-cmd-btn" data-cmd="!avatar 🦅">🦅</button>
+                  <button class="btn btn-secondary hub-cmd-btn" data-cmd="!avatar 💎">💎</button>
+                  <button class="btn btn-secondary hub-cmd-btn" data-cmd="!natal">🎄 Kit Natal</button>
+                </div>
+                <div class="hub-card-subhdr">Kits Guardados (!meuskits)</div>
+                <div id="hub-kits-list" class="kits-list"></div>
+                <div class="bet-row" style="margin-top:8px;">
+                  <button class="btn btn-secondary hub-cmd-btn" data-cmd="!savekit">💾 Guardar Kit Atual</button>
+                  <button class="btn btn-secondary hub-cmd-btn" data-cmd="!kits">🎨 Ver Kits Sala</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="hub-col-stack">
+              <div class="hub-card">
+                <div class="hub-card-hdr">🔑 Conta, Recuperação &amp; VIP</div>
+                <div class="bet-row" style="margin-bottom:8px;">
+                  <input id="hub-code-input" class="hub-input" type="text" placeholder="Código secreto pessoal" />
+                  <button id="btn-hub-setcode" class="btn btn-secondary">Definir (!definircodigo)</button>
+                  <button id="btn-hub-recover" class="btn btn-primary">Recuperar (!recuperar)</button>
+                </div>
+                <div class="bet-row" style="margin-bottom:8px;">
+                  <input id="hub-vipkey-input" class="hub-input" type="text" placeholder="Código VIP (ex: FT-...)" />
+                  <button id="btn-hub-activatevip" class="btn btn-primary">💎 Ativar VIP</button>
+                </div>
+                <div class="preset-row">
+                  <button class="btn btn-secondary hub-cmd-btn" data-cmd="!codigo">👁️ Ver Código</button>
+                  <button class="btn btn-secondary hub-cmd-btn" data-cmd="!vipinfo">💎 VIP Info</button>
+                  <button class="btn btn-secondary hub-cmd-btn" data-cmd="!vipexpires">⏳ Validade VIP</button>
+                  <button class="btn btn-secondary hub-cmd-btn" data-cmd="!vipvantagens">✨ Vantagens</button>
+                </div>
+              </div>
+
+              <div class="hub-card">
+                <div class="hub-card-hdr">🔇 Chat &amp; Privacidade</div>
+                <div class="bet-row" style="margin-bottom:8px;">
+                  <input id="hub-ignore-input" class="hub-input" type="text" placeholder="Nick para ignorar/desbloquear" />
+                  <button id="btn-hub-ignore" class="btn btn-secondary">Ignorar</button>
+                  <button id="btn-hub-unignore" class="btn btn-secondary">Desbloquear</button>
+                </div>
+                <div class="preset-row">
+                  <button class="btn btn-secondary hub-cmd-btn" data-cmd="!chatignorelist">📋 Lista Ignorados</button>
+                  <button class="btn btn-secondary hub-cmd-btn" data-cmd="!limparcls">🧹 Limpar !cls (1000🪙)</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div id="hub-vip-feedback" class="hub-shop-feedback hidden"></div>
+        </div>
+
+        <!-- HUB TAB 5: GOLOS DO DIA / SEMANA -->
+        <div id="hub-tab-goals" class="hub-pane">
+          <div class="goals-layout">
+            <div class="hub-card goals-player-card">
+              <div class="goals-player-hdr">
+                <div id="hub-goal-now-title" class="hub-card-hdr" style="margin-bottom:0;">🎬 Seleciona um golo para ver</div>
+                <div id="hub-goal-now-score" class="goals-score-pill hidden">0 pts</div>
+              </div>
+              <div id="hub-goal-player-wrap" class="goals-video-wrap">
+                <canvas id="hub-goal-canvas" class="goals-video hidden" width="960" height="540"></canvas>
+                <video id="hub-goal-player" class="goals-video hidden" controls playsinline preload="metadata"></video>
+                <div id="hub-goal-player-empty" class="goals-video-empty">
+                  <span>⚽ Escolhe um golo à direita para ver o replay instantâneo a 60fps.</span>
+                </div>
+              </div>
+              <div id="hub-goal-controls" class="goals-canvas-bar hidden">
+                <button id="btn-goal-play" type="button" class="btn btn-secondary goals-ctl-btn" title="Play / Pause">⏸️</button>
+                <button id="btn-goal-restart" type="button" class="btn btn-secondary goals-ctl-btn" title="Reiniciar replay">⏮️</button>
+                <input id="goal-seek-range" class="goals-seek" type="range" min="0" max="1000" value="0" />
+                <span id="goal-time-label" class="goals-time-lbl">0:00 / 0:00</span>
+                <select id="goal-speed-select" class="goals-speed-sel" title="Velocidade">
+                  <option value="0.5">0.5×</option>
+                  <option value="1" selected>1×</option>
+                  <option value="1.5">1.5×</option>
+                  <option value="2">2×</option>
+                </select>
+              </div>
+              <div id="hub-goal-now-meta" class="goals-now-meta"></div>
+            </div>
+
+            <div class="hub-card goals-list-card">
+              <div class="goals-list-hdr">
+                <div class="goals-period-tabs">
+                  <button class="goals-period-btn active" data-period="today">📅 Golos de Hoje</button>
+                  <button class="goals-period-btn" data-period="week">🗓️ Últimos 7 Dias</button>
+                </div>
+                <span id="hub-goals-count" class="sub">0 clipes</span>
+              </div>
+              <div id="hub-goals-list" class="hub-scroll goals-list"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- HUB TAB 6: MODERAÇÃO -->
+        <div id="hub-tab-mod" class="hub-pane">
+          <div class="hub-two-col">
+            <div class="hub-card">
+              <div class="hub-card-hdr">🛡️ Ações de Moderação (Admin / Master)</div>
+              <div class="preset-row" style="margin-bottom:10px;">
+                <button class="btn btn-secondary hub-cmd-btn" data-cmd="!reports">📢 !reports</button>
+                <button class="btn btn-secondary hub-cmd-btn" data-cmd="!reporthistory">📜 !reporthistory</button>
+                <button class="btn btn-secondary hub-cmd-btn" data-cmd="!banlist">⛔ !banlist</button>
+                <button class="btn btn-secondary hub-cmd-btn" data-cmd="!mutelist">🔇 !mutelist</button>
+                <button class="btn btn-secondary hub-cmd-btn" data-cmd="!afks">💤 !afks</button>
+              </div>
+              <div class="bet-row" style="margin-bottom:8px;">
+                <input id="hub-mod-target" class="hub-input" type="text" placeholder="Nick ou ID do jogador" />
+                <button id="btn-hub-mod-unban" class="btn btn-secondary">Unban</button>
+                <button id="btn-hub-mod-unmute" class="btn btn-secondary">Unmute</button>
+              </div>
+              <div class="bet-row">
+                <input id="hub-mod-val" class="hub-input" type="number" placeholder="Valor / Dias" value="30" />
+                <button id="btn-hub-mod-vip" class="btn btn-primary">💎 !setvip</button>
+                <button id="btn-hub-mod-elo" class="btn btn-secondary">⚡ !giveelo</button>
+                <button id="btn-hub-mod-coins" class="btn btn-secondary">🪙 !givemoedas</button>
+              </div>
+            </div>
+
+            <div class="hub-card">
+              <div class="hub-card-hdr">📋 Registo Atual da Sala</div>
+              <div id="hub-mod-content" class="hub-scroll" style="max-height: 420px;"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="game-container"></section>
+
+    <!-- SIDEBAR RÁPIDA (F9) -->
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-brand">
+        <div class="brand-row">
+          <span class="brand-badge">⚽</span>
+          <span class="brand-name">FUTSALTUGA</span>
+          <span class="f9-badge">F9</span>
+        </div>
+        <span id="room-status-pill" class="status-pill offline">A verificar sala…</span>
+      </div>
+
+      <div id="update-banner" class="update-banner hidden">
+        <div class="update-banner-row">
+          <span id="update-banner-text" class="update-banner-text">⬆️ Nova versão disponível</span>
+          <button id="btn-update-action" type="button" class="btn btn-update-cta">Atualizar</button>
+        </div>
+        <div id="update-progress-wrap" class="update-progress-wrap hidden">
+          <div id="update-progress-bar" class="update-progress-bar" style="width: 0%;"></div>
+        </div>
+      </div>
+
+      <div class="panel-section" style="display:flex; flex-direction:column; gap:6px;">
+        <button id="btn-join-room" class="btn btn-primary full-btn" style="margin-bottom: 0;">▶ Entrar na Sala</button>
+        <button id="btn-open-hub" class="btn btn-hub full-btn" style="margin-bottom: 0;">📊 Abrir Hub FutsalTuga (F10)</button>
+      </div>
+
+      <div class="panel-tabs sidebar-tabs-2">
+        <button class="tab-btn active" data-tab="quick">⚡ Em Jogo</button>
+        <button class="tab-btn" data-tab="cfg">⚙️ Config</button>
+      </div>
+
+      <!-- TAB 1: RÁPIDO EM JOGO -->
+      <div id="tab-quick" class="tab-pane active">
+        <div id="other-room-notice" class="panel-section hidden">
+          <div style="background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.28); border-radius: 8px; padding: 9px 10px; font-size: 11.5px; color: #cbd5e1; line-height: 1.45;">
+            <strong style="color: #7dd3fc; display: block; margin-bottom: 3px;">🌐 Estás noutra sala</strong>
+            As opções da FutsalTuga (Apostas, VIP, Loja e ELO) ficam ocultas fora da sala.<br />
+            <span style="color: #9aa5b4;">Usa <b>▶ Entrar na Sala</b> acima para voltar à FutsalTuga.</span>
+          </div>
+        </div>
+
+        <div id="quick-match-section" class="panel-section">
+          <h3>⚽ Partida</h3>
+          <div class="cmd-grid">
+            <button class="cmd-btn" data-cmd="!afk">!afk</button>
+            <button class="cmd-btn" data-cmd="!ff">!ff</button>
+            <button class="cmd-btn" data-cmd="!ck">!ck</button>
+            <button class="cmd-btn" data-cmd="!queue">!queue</button>
+          </div>
+          <div id="active-perks-cmd-grid" class="cmd-grid hidden" style="margin-top: 6px;"></div>
+        </div>
+
+        <div id="quick-bet-section" class="panel-section hidden">
+          <div class="fps-header-row" style="margin-bottom: 4px;">
+            <h3 style="margin-bottom: 0;">🎲 Apostas Rápidas</h3>
+            <span id="quick-bet-coins" class="quick-bet-coins hidden">0 🪙</span>
+          </div>
+          <div class="quick-bet-box">
+            <div class="quick-bet-row">
+              <input id="quick-bet-amount" class="cmd-search quick-bet-amt" type="number" min="10" max="500" step="10" value="20" placeholder="Valor 🪙" title="Valor da aposta" />
+              <button class="cmd-btn quick-bet-mini" data-cmd="!bet odds" title="Ver odds atuais">!bet odds</button>
+              <button class="cmd-btn quick-bet-mini" data-cmd="!bet help" title="Ver regras das apostas">!bet help</button>
+            </div>
+            <div class="cmd-grid">
+              <button id="btn-quick-bet-red" class="cmd-btn red">🔴 Red</button>
+              <button id="btn-quick-bet-blue" class="cmd-btn blue">🔵 Blue</button>
+            </div>
+            <div class="quick-bet-row">
+              <select id="quick-bet-mvp-nick" class="cmd-search quick-bet-select" title="Escolher jogador em campo para MVP">
+                <option value="">Escolher MVP…</option>
+              </select>
+              <button id="btn-quick-bet-mvp" class="cmd-btn quick-bet-go" title="Apostar no MVP da partida">🏅 MVP</button>
+            </div>
+            <div class="quick-bet-row">
+              <input id="quick-bet-score" class="cmd-search" type="text" placeholder="Resultado ex: 3-1" />
+              <button id="btn-quick-bet-score" class="cmd-btn quick-bet-go" title="Apostar no resultado exato">🎯 Exato</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="quick-room-info-section" class="panel-section">
+          <h3>ℹ️ Sala</h3>
+          <div class="cmd-grid">
+            <button class="cmd-btn" data-cmd="!regras">!regras</button>
+            <button class="cmd-btn" data-cmd="!help">!help</button>
+            <button class="cmd-btn" data-cmd="!discord">!discord</button>
+            <button class="cmd-btn" data-cmd="!meianoite">!meianoite</button>
+          </div>
+        </div>
+
+        <div id="vip-quick-section" class="panel-section hidden">
+          <h3 class="vip-sec-hdr">💎 VIP</h3>
+          <div class="cmd-grid">
+            <button class="cmd-btn vip" data-cmd="!cut" title="Passar à frente na fila">!cut</button>
+            <button class="cmd-btn vip" data-cmd="!natal" title="Ativar ou desativar modo Natal">!natal</button>
+            <button class="cmd-btn vip" data-cmd="!guardarkit" title="Guardar kit atual da equipa">!guardarkit</button>
+            <button class="cmd-btn vip" data-cmd="!meuskits" title="Ver kits guardados">!meuskits</button>
+            <button class="cmd-btn vip" data-cmd="!vipcolor" title="Ver/escolher cor do chat VIP">!vipcolor</button>
+            <button class="cmd-btn vip" data-cmd="!vipexpires" title="Ver validade do teu VIP">!vipexpires</button>
+          </div>
+          <div id="vip-quick-kits-row" class="vip-kits-quick hidden"></div>
+          <div id="vip-sub-box" class="vip-sub-box hidden">
+            <div class="vip-sub-hdr">
+              <span>🔄 Substituir (!s)</span>
+              <span class="vip-sub-hint">Quem sai?</span>
+            </div>
+            <div id="vip-sub-mates" class="vip-sub-mates"></div>
+            <div class="vip-sub-in-row">
+              <select id="vip-sub-in-select" class="cmd-search quick-bet-select vip-sub-sel" title="Jogador disponível do banco a entrar"></select>
+              <button id="btn-vip-sub-go" type="button" class="cmd-btn vip-sub-go" title="Executar substituição (!s)">🔄 Trocar</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="quick-shop-section" class="panel-section">
+          <div class="fps-header-row" style="margin-bottom: 4px;">
+            <h3 style="margin-bottom: 0;">🛒 Loja</h3>
+            <span id="quick-shop-coins" class="quick-bet-coins hidden">0 🪙</span>
+          </div>
+          <div class="cmd-grid">
+            <button class="cmd-btn quick-shop-btn" data-cmd="!caixa" data-price="2000" title="Caixa Mistério (2000 🪙)"><span>🎁 Caixa</span><span class="qshop-p">2k</span></button>
+            <button class="cmd-btn quick-shop-btn" data-cmd="!avatarmoedas" data-price="1000" title="Avatar Custom 30d (1000 🪙)"><span>🎭 Avatar</span><span class="qshop-p">1k</span></button>
+            <button class="cmd-btn quick-shop-btn" data-cmd="!cutmoedas" data-price="2500" title="5× Créditos !cut (2500 🪙)"><span>✂️ 5× Cut</span><span class="qshop-p">2.5k</span></button>
+            <button class="cmd-btn quick-shop-btn" data-cmd="!boostelomoedas" data-price="3000" title="Boost ELO 1h (3000 🪙)"><span>⚡ Boost</span><span class="qshop-p">3k</span></button>
+            <button class="cmd-btn quick-shop-btn" data-cmd="!protecaomoedas" data-price="3000" title="3× Proteção Low ELO (3000 🪙)"><span>🛡️ Proteção</span><span class="qshop-p">3k</span></button>
+            <button class="cmd-btn quick-shop-btn" data-cmd="!vipmoedas" data-price="20000" title="VIP Mensal 30d (20000 🪙)"><span>💎 VIP 30d</span><span class="qshop-p">20k</span></button>
+          </div>
+        </div>
+
+        <div id="quick-app-users-section" class="panel-section hidden">
+          <div id="quick-app-users-hdr" class="app-users-hdr" role="button" tabindex="0">
+            <h3 style="margin-bottom: 0;">📱 Na App</h3>
+            <div class="app-users-hdr-right">
+              <span id="quick-app-users-count" class="app-users-badge">0 online</span>
+              <span id="btn-app-users-toggle" class="app-users-toggle" title="Expandir / recolher lista">▾</span>
+            </div>
+          </div>
+          <div id="quick-app-users-body" class="app-users-body">
+            <div class="app-users-toolbar">
+              <div class="app-users-filters" role="group">
+                <button type="button" id="btn-app-users-all" class="app-users-filter active" data-filter="all">Todos</button>
+                <button type="button" id="btn-app-users-online" class="app-users-filter" data-filter="online">Online</button>
+              </div>
+              <button type="button" id="btn-app-users-refresh" class="app-users-refresh" title="Atualizar lista">↻</button>
+            </div>
+            <div id="quick-app-users-list" class="app-users-list"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: CONFIGURAÇÕES -->
+      <div id="tab-cfg" class="tab-pane">
+        <div class="panel-section">
+          <h3>⚙️ Desempenho</h3>
+          <div class="fps-header-row">
+            <span>Limite de FPS</span>
+            <span id="fps-cap-badge" class="fps-cap-badge">Monitor</span>
+          </div>
+          <div id="fps-cap-pills" class="fps-pills-grid" role="group" aria-label="Limite de FPS">
+            <button type="button" class="fps-pill-btn" data-fps="0" title="VSync nativo do monitor (mais leve para portáteis e PCs fracos)">Monitor</button>
+            <button type="button" class="fps-pill-btn" data-fps="200">200 FPS</button>
+            <button type="button" class="fps-pill-btn" data-fps="240">240 FPS</button>
+            <button type="button" class="fps-pill-btn" data-fps="300">300 FPS</button>
+            <button type="button" class="fps-pill-btn" data-fps="400">400 FPS</button>
+          </div>
+          <label class="toggle-row" style="margin-top: 10px;">
+            <input type="checkbox" id="chk-hide-chat" />
+            <span>Esconder Chat</span>
+          </label>
+          <label class="toggle-row" style="margin-top: 8px;">
+            <input type="checkbox" id="chk-hide-sys-msgs" checked />
+            <span>Ocultar mensagens de sistema</span>
+          </label>
+          <label class="toggle-row" style="margin-top: 8px;">
+            <input type="checkbox" id="chk-show-clock" checked />
+            <span>Mostrar relógio em jogo</span>
+          </label>
+          <label class="toggle-row" style="margin-top: 8px;">
+            <input type="checkbox" id="chk-show-minihud" checked />
+            <span>📊 Mini-HUD em campo (Rating)</span>
+          </label>
+          <label class="toggle-row" style="margin-top: 8px;">
+            <input type="checkbox" id="chk-discord-rpc" checked />
+            <span>Mostrar estado no Discord</span>
+          </label>
+          <label class="toggle-row" style="margin-top: 8px;">
+            <input type="checkbox" id="chk-alerts" checked />
+            <span>🔔 Alertas (campo / 3v3)</span>
+          </label>
+          <div class="zoom-row" style="margin-top: 10px; display: flex; align-items: center; justify-content: space-between;">
+            <span style="font-size: 12px; color: #c9d1d9;">🌐 Idioma</span>
+            <select id="cfg-language-select" class="cmd-search" style="width: 112px; padding: 3px 6px;">
+              <option value="pt">🇵🇹 Português</option>
+              <option value="es">🇪🇸 Español</option>
+            </select>
+          </div>
+          <div class="zoom-row" style="margin-top: 10px; display: flex; align-items: center; justify-content: space-between;">
+            <span style="font-size: 12px; color: #c9d1d9;">Zoom</span>
+            <div class="zoom-group">
+              <button id="btn-zoom-out" class="btn btn-icon" title="Diminuir zoom">−</button>
+              <span id="zoom-label" class="zoom-label">100%</span>
+              <button id="btn-zoom-in" class="btn btn-icon" title="Aumentar zoom">+</button>
+            </div>
+          </div>
+          <div style="margin-top: 12px; display: flex; flex-direction: column; gap: 6px;">
+            <div style="display: flex; justify-content: space-between; font-size: 12px; color: #c9d1d9;">
+              <span>Largura do Chat</span>
+              <span id="chat-width-val" style="color: #7dd3fc; font-weight: 700;">800px</span>
+            </div>
+            <input id="range-chat-width" type="range" min="400" max="1250" step="20" value="800" style="width: 100%;" />
+            <div style="display: flex; justify-content: space-between; font-size: 12px; color: #c9d1d9;">
+              <span>Altura do Chat</span>
+              <span id="chat-height-val" style="color: #7dd3fc; font-weight: 700;">150px</span>
+            </div>
+            <input id="range-chat-height" type="range" min="80" max="420" step="10" value="150" style="width: 100%;" />
+            <button id="btn-reset-chat-size" class="btn btn-secondary" style="padding: 4px 8px; font-size: 11.5px;">Repor tamanho padrão (800×150)</button>
+          </div>
+          <button id="btn-relaunch" class="btn btn-warning hidden">Reiniciar para aplicar FPS</button>
+        </div>
+
+        <div class="panel-section">
+          <h3>🔑 Atalhos</h3>
+          <p class="hint">
+            • <code>F9</code> mostra/esconde a barra lateral.<br />
+            • <code>F10</code> abre/fecha o <strong>Hub FutsalTuga</strong>.<br />
+            • <code>ESC</code> mostra ELO, stats 3v3 e missões.
+          </p>
+          <div class="update-check-row">
+            <span id="app-version-label" class="app-ver-txt">v1.0.0</span>
+            <button id="btn-check-updates" type="button" class="btn btn-secondary update-chk-btn">🔄 Procurar updates</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel-footer">
+        <button id="btn-discord" class="btn btn-discord">💬 Abrir Discord</button>
+        <span id="toast-msg" class="toast"></span>
+      </div>
+    </aside>
+  </main>
+
+  <script src="vendor/pako.min.js"></script>
+  <script src="vendor/json5.min.js"></script>
+  <script src="vendor/haxball-api.js"></script>
+  <script src="vendor/default-renderer.js"></script>
+  <script src="i18n.js"></script>
+  <script src="renderer.js"></script>
+</body>
+</html>
