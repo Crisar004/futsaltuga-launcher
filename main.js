@@ -589,6 +589,14 @@ function createWindow() {
       toggleSidebarState();
       return true;
     }
+    if (input.key === "F11") {
+      event.preventDefault();
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.setFullScreen(!mainWindow.isFullScreen());
+        updateGameViewBounds();
+      }
+      return true;
+    }
     return false;
   }
 
