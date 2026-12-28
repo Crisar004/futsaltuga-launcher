@@ -3641,6 +3641,9 @@
     inp.dispatchEvent(new KeyboardEvent("keydown", evOpts));
     inp.dispatchEvent(new KeyboardEvent("keypress", evOpts));
     inp.dispatchEvent(new KeyboardEvent("keyup", evOpts));
+    if (window.innerWidth === 0 || window.innerHeight === 0) {
+      try { inp.blur(); } catch (eBlur) { /* ignore */ }
+    }
     return true;
   };
 

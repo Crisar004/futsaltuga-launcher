@@ -440,6 +440,23 @@ function updateGameViewBounds() {
   });
 }
 
+function restoreActiveViewFocus() {
+  if (hubOpen || langPickerOpen) {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      try { mainWindow.webContents.focus(); } catch (e) { /* ignore */ }
+    }
+  } else if (gameView && gameView.webContents && !gameView.webContents.isDestroyed()) {
+    try { gameView.webContents.focus(); } catch (e) { /* ignore */ }
+  }
+}
+
+function setHubOpenState(nextOpen) {
+  hubOpen = !!nextOpen;
+  updateGameViewBounds();
+  restoreActiveViewFocus();
+  return hubOpen;
+}
+
 function getAppIconPath() {
   const candidates = app.isPackaged
     ? [path.join(process.resourcesPath, "icon.ico"), path.join(__dirname, "assets", "icon.ico")]
@@ -475,6 +492,7 @@ function createWindow() {
       sandbox: false
     }
   });
+  try { mainWindow.removeMenu(); } catch (e) { /* ignore */ }
 
   const fpsCapVal = Number(currentConfig.fpsCap) || 0;
   const effBootCap = fpsCapVal === 0 && bootFrameRateLimitDisabled ? bootDisplayHz : fpsCapVal;
@@ -536,19 +554,6 @@ function createWindow() {
 
   mainWindow.loadFile(path.join(__dirname, "index.html"));
   gameView.webContents.loadURL("https://www.haxball.com/play");
-
-  function setHubOpenState(nextOpen) {
-    hubOpen = !!nextOpen;
-    updateGameViewBounds();
-    if (hubOpen) {
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        try { mainWindow.webContents.focus(); } catch (e) { /* ignore */ }
-      }
-    } else if (gameView) {
-      try { gameView.webContents.focus(); } catch (e) { /* ignore */ }
-    }
-    return hubOpen;
-  }
 
   function toggleSidebarState() {
     currentConfig = Object.assign({}, currentConfig, { sidebarOpen: !currentConfig.sidebarOpen });
@@ -958,9 +963,10 @@ ipcMain.handle("send-chat-command", async (_evt, cmd) => {
     const sent = await gameView.webContents.executeJavaScript(
       "window.__futsalSendChat && window.__futsalSendChat(" + JSON.stringify(String(cmd)) + ")"
     );
+    restoreActiveViewFocus();
     if (sent) {
-      gameView.webContents.focus();
       setTimeout(() => {
+        if (hubOpen || langPickerOpen) restoreActiveViewFocus();
         fetchJson(buildStatusUrlWithPresence(), 1500).then((res) => {
           if (res && res.ok && res.data) {
             lastStatusData = res.data;
@@ -971,6 +977,7 @@ ipcMain.handle("send-chat-command", async (_evt, cmd) => {
     }
     return !!sent;
   } catch (e) {
+    restoreActiveViewFocus();
     return false;
   }
 });
@@ -1047,18 +1054,7 @@ ipcMain.on("room-context-changed", (_evt, ctx) => {
 
 ipcMain.handle("get-room-context", () => roomContext);
 
-ipcMain.handle("set-hub-open", (_evt, open) => {
-  hubOpen = !!open;
-  updateGameViewBounds();
-  if (hubOpen) {
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      try { mainWindow.webContents.focus(); } catch (e) { /* ignore */ }
-    }
-  } else if (gameView) {
-    try { gameView.webContents.focus(); } catch (e) { /* ignore */ }
-  }
-  return hubOpen;
-});
+ipcMain.handle("set-hub-open", (_evt, open) => setHubOpenState(open));
 
 ipcMain.handle("fetch-hub-rankings", (_evt, cat, q, limit) => {
   const base = getApiBaseUrl();
