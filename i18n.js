@@ -97,7 +97,7 @@
     "⚽ Escolhe um golo à direita para ver o replay instantâneo a 60fps.": "⚽ Elige un gol a la derecha para ver el replay instantáneo a 60fps.",
     "📅 Golos de Hoje": "📅 Goles de Hoy",
     "🗓️ Últimos 7 Dias": "🗓️ Últimos 7 Días",
-    "🛡️ Ações de Moderação (Admin / Master)": "🛡️ Acciones de Moderación (Admin / Master)",
+    "🛡️ Centro de Moderação": "🛡️ Centro de Moderación",
     "📋 Registo Atual da Sala": "📋 Registro Actual de la Sala",
     "A verificar sala…": "Comprobando sala…",
     "A carregar dados da sala…": "Cargando datos de la sala…",
@@ -153,8 +153,8 @@
     "Código secreto pessoal": "Código secreto personal",
     "Código VIP (ex: FT-...)": "Código VIP (ej: FT-...)",
     "Nick para ignorar/desbloquear": "Nick para silenciar/desbloquear",
-    "Nick ou ID do jogador": "Nick o ID del jugador",
-    "Valor / Dias": "Valor / Días",
+    "Nick, #ID (ex: #12) ou 'all'": "Nick, #ID (ej: #12) o 'all'",
+    "Valor / Dias / Minutos / Motivo": "Valor / Días / Minutos / Motivo",
     "Valor 🪙": "Cantidad 🪙",
     "Resultado ex: 3-1": "Resultado ej: 3-1"
   };
@@ -188,7 +188,8 @@
     "Diminuir zoom": "Reducir zoom",
     "Aumentar zoom": "Aumentar zoom",
     "Expandir / recolher lista": "Expandir / contraer lista",
-    "Atualizar lista": "Actualizar lista"
+    "Atualizar lista": "Actualizar lista",
+    "Limpar alvo": "Limpiar objetivo"
   };
 
   function applyDomLanguage(doc, lang) {
@@ -202,7 +203,7 @@
       ".vip-sub-hdr > span, .quick-shop-btn > span:first-child, .goals-video-empty > span, .hub-sub"
     );
     staticEls.forEach((el) => {
-      if (!el || el.closest("#hub-profile-content, #hub-rk-table-wrap, #hub-h2h-result, #hub-goals-list, #hub-mod-content, #hub-missions-list, #hub-kits-list, #hub-shop-wallet, #vip-sub-mates, #vip-quick-kits-row, #active-perks-cmd-grid, #lang-onboarding-overlay, #quick-app-users-list, #quick-app-users-count")) {
+      if (!el || el.closest("#hub-profile-content, #hub-rk-table-wrap, #hub-h2h-result, #hub-goals-list, #hub-mod-content, #hub-mod-actions, #hub-mod-roster, #hub-mod-role-badge, #hub-mod-subtabs, #hub-missions-list, #hub-kits-list, #hub-shop-wallet, #vip-sub-mates, #vip-quick-kits-row, #active-perks-cmd-grid, #lang-onboarding-overlay, #quick-app-users-list, #quick-app-users-count, .ft-suggest-menu")) {
         return;
       }
       const hasChildEls = el.children && el.children.length > 0;
@@ -229,7 +230,7 @@
     });
 
     doc.querySelectorAll("[title]").forEach((el) => {
-      if (el.closest("#hub-profile-content, #vip-quick-kits-row, #active-perks-cmd-grid, #lang-onboarding-overlay, #quick-app-users-list")) return;
+      if (el.closest("#hub-profile-content, #hub-mod-content, #hub-mod-actions, #hub-mod-roster, #hub-mod-subtabs, #vip-quick-kits-row, #active-perks-cmd-grid, #lang-onboarding-overlay, #quick-app-users-list, .ft-suggest-menu")) return;
       if (el.dataset.ftPtTitle === undefined) {
         const tt = String(el.getAttribute("title") || "");
         if (TITLE_ES[tt]) el.dataset.ftPtTitle = tt;

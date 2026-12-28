@@ -86,6 +86,14 @@
   const hubShopWallet = document.getElementById("hub-shop-wallet");
   const hubMissionsList = document.getElementById("hub-missions-list");
   const hubKitsList = document.getElementById("hub-kits-list");
+  const hubModRoleBadge = document.getElementById("hub-mod-role-badge");
+  const hubModRosterHdr = document.getElementById("hub-mod-roster-hdr");
+  const hubModRoster = document.getElementById("hub-mod-roster");
+  const hubModTargetInput = document.getElementById("hub-mod-target");
+  const hubModValInput = document.getElementById("hub-mod-val");
+  const btnHubModClearTarget = document.getElementById("btn-hub-mod-clear-target");
+  const hubModActions = document.getElementById("hub-mod-actions");
+  const hubModSubtabs = document.getElementById("hub-mod-subtabs");
   const hubModContent = document.getElementById("hub-mod-content");
 
   let config = await api.getConfig();
@@ -138,6 +146,9 @@
       renderQuickAppUsersList();
       renderUpdateState(lastUpdateStateObj);
       refreshRoomStatus();
+      if (typeof renderModPanelForRole === "function") renderModPanelForRole();
+      if (typeof renderModRoster === "function") renderModRoster();
+      if (typeof renderModRightPanel === "function" && modCacheData) renderModRightPanel();
       if (hubIsOpen) loadHubDataForCurrentTab(true, false);
     }
   }
@@ -188,8 +199,8 @@
     if (!p) return "";
     const roleLow = String(p.role || "").toLowerCase();
     const isVip = !!(p.vip && p.vip.active);
-    const isAdminOrMaster = roleLow === "admin" || roleLow === "master";
-    const isStaff = isAdminOrMaster || roleLow === "helper";
+    const isAdminOrMaster = ADMIN_ROLES.has(roleLow);
+    const isStaff = STAFF_ROLES.has(roleLow);
     const hasAvatarPerk = isVip || isAdminOrMaster || !!(p.perks && p.perks.avatarUntil > Date.now());
     const clean = String(cmd || "").trim();
     if (/^!(vipcolor|natal|savekit|guardarkit|loadkit|usarkit|deletekit|apagarkit|meuskits)\b/i.test(clean)) {
@@ -712,6 +723,8 @@
     }
     if (hubIsOpen && activeHubTab === "shop") {
       renderShopMissionsAndWallet();
+    } else if (hubIsOpen && activeHubTab === "mod" && typeof renderModRoster === "function") {
+      renderModRoster();
     }
     syncMyProfileBackground();
   }
@@ -830,12 +843,19 @@
   });
 
   function switchHubTab(tabName) {
+    if (tabName === "mod") {
+      const p = myProfileData && myProfileData.player ? myProfileData.player : null;
+      if (myProfileData && !isStaffPlayer(p)) {
+        tabName = "profile";
+      }
+    }
     if (activeHubTab === "goals" && tabName !== "goals") {
       pauseGoalVideoPlayer();
     }
     activeHubTab = tabName;
     if (hubShopFeedbackEl) hubShopFeedbackEl.classList.add("hidden");
     if (hubVipFeedbackEl) hubVipFeedbackEl.classList.add("hidden");
+    document.querySelectorAll(".ft-suggest-menu").forEach((m) => m.classList.add("hidden"));
     document.querySelectorAll(".hub-tab-btn").forEach((b) => {
       b.classList.toggle("active", b.getAttribute("data-hub-tab") === tabName);
     });
@@ -1076,9 +1096,18 @@
       btn.classList.toggle("can-buy", canBuy);
       btn.classList.toggle("locked", shopBalance !== null && !canBuy);
     });
+    const modTabBtn = document.querySelector('.hub-tab-btn[data-hub-tab="mod"]');
+    if (modTabBtn) {
+      const staffAllowed = isStaffPlayer(p);
+      modTabBtn.classList.toggle("hidden", !staffAllowed);
+      if (!staffAllowed && activeHubTab === "mod") {
+        switchHubTab("profile");
+      }
+    }
     if (!vipQuickSection) return;
     if (roomContext && roomContext.inRoom && !roomContext.isFutsalTuga) {
       vipQuickSection.classList.add("hidden");
+      updateQuickAppUsersSection(false);
       return;
     }
     const isVip = !!(p && p.vip && p.vip.active);
@@ -1169,7 +1198,8 @@
   // =========================================================
   // STAFF-ONLY APP USERS PRESENCE (Sidebar F9)
   // =========================================================
-  const STAFF_ROLES = new Set(["helper", "admin", "master"]);
+  const STAFF_ROLES = new Set(["helper", "moderator", "mod", "admin", "master"]);
+  const ADMIN_ROLES = new Set(["admin", "master"]);
   let appUsersData = null;
   let lastAppUsersFetchAt = 0;
   let appUsersFetchInFlight = null;
@@ -1178,6 +1208,14 @@
   try {
     appUsersCollapsed = localStorage.getItem("ft_app_users_collapsed") === "1";
   } catch (e) { appUsersCollapsed = false; }
+
+  function getModTierRank(roleStr) {
+    const r = String(roleStr || "").trim().toLowerCase();
+    if (r === "master") return 3;
+    if (r === "admin") return 2;
+    if (r === "helper" || r === "moderator" || r === "mod") return 1;
+    return 0;
+  }
 
   function isStaffPlayer(p) {
     return !!(p && p.role && STAFF_ROLES.has(String(p.role).trim().toLowerCase()));
@@ -2054,6 +2092,165 @@
       '</tbody></table>';
   }
 
+  const suggestQueryCache = new Map();
+  function attachNickAutocomplete(inputEl, opts) {
+    if (!inputEl || !api.fetchHubSuggest) return;
+    const cfg = opts || {};
+    let wrapEl = inputEl.parentElement;
+    if (!wrapEl || (!wrapEl.classList.contains("search-input-wrap") && !wrapEl.classList.contains("ft-suggest-wrap"))) {
+      wrapEl = document.createElement("div");
+      wrapEl.className = "ft-suggest-wrap";
+      inputEl.parentNode.insertBefore(wrapEl, inputEl);
+      wrapEl.appendChild(inputEl);
+    }
+    const menuEl = document.createElement("div");
+    menuEl.className = "ft-suggest-menu hidden" + (cfg.dropUp ? " is-drop-up" : "");
+    wrapEl.appendChild(menuEl);
+
+    let items = [];
+    let activeIdx = -1;
+    let debounceTimer = null;
+    let reqSeq = 0;
+
+    function closeMenu() {
+      items = [];
+      activeIdx = -1;
+      menuEl.classList.add("hidden");
+      menuEl.innerHTML = "";
+    }
+
+    function updateHighlight() {
+      menuEl.querySelectorAll(".ft-suggest-item").forEach((btn, i) => {
+        btn.classList.toggle("is-active", i === activeIdx);
+      });
+    }
+
+    function selectItem(idx) {
+      const it = items[idx];
+      if (!it) return;
+      closeMenu();
+      inputEl.value = it.name;
+      if (typeof cfg.onSelect === "function") cfg.onSelect(it);
+    }
+
+    function renderMenu(q, results) {
+      items = Array.isArray(results) ? results : [];
+      activeIdx = -1;
+      if (!items.length) {
+        closeMenu();
+        return;
+      }
+      const hdrHtml = '<div class="ft-suggest-hdr">🔍 ' + tr("Sugestões para", "Sugerencias para") + ' "' + escHtml(q) + '"</div>';
+      const rowsHtml = items.map((p, idx) => {
+        const vipBadge = p.vip ? '<span class="ft-suggest-vip">💎 VIP</span>' : "";
+        const rLow = String(p.role || "").toLowerCase();
+        const roleBadge = (rLow && rLow !== "player" && rLow !== "vip")
+          ? '<span class="ft-suggest-role">' + escHtml(rLow.toUpperCase()) + '</span>'
+          : "";
+        return '<button type="button" class="ft-suggest-item" data-suggest-idx="' + idx + '">' +
+          '<span class="ft-suggest-name"><span>' + escHtml(p.name) + '</span>' + vipBadge + roleBadge + '</span>' +
+          '<span class="ft-suggest-meta">ELO ' + Number(p.elo || 0) + ' · ' + Number(p.games || 0) + (tr("j", "p")) + (p.rank ? (" · #" + p.rank) : "") + '</span>' +
+        '</button>';
+      }).join("");
+      menuEl.innerHTML = hdrHtml + rowsHtml;
+      menuEl.classList.remove("hidden");
+
+      menuEl.querySelectorAll(".ft-suggest-item").forEach((btn) => {
+        btn.addEventListener("mousedown", (e) => {
+          e.preventDefault();
+          selectItem(Number(btn.getAttribute("data-suggest-idx")));
+        });
+      });
+    }
+
+    async function runQuery(raw) {
+      const q = String(raw || "").trim();
+      if (q.length < 2 || (typeof cfg.skipWhen === "function" && cfg.skipWhen(q))) {
+        closeMenu();
+        return;
+      }
+      const mySeq = ++reqSeq;
+      const cacheKey = q.toLowerCase();
+      const cached = suggestQueryCache.get(cacheKey);
+      if (cached && (Date.now() - cached.at) < 25000) {
+        if (mySeq === reqSeq && document.activeElement === inputEl) {
+          renderMenu(q, cached.results);
+        }
+        return;
+      }
+      const res = await api.fetchHubSuggest(q, 8);
+      if (mySeq !== reqSeq || document.activeElement !== inputEl) return;
+      if (res && res.ok && res.data && res.data.ok && Array.isArray(res.data.results)) {
+        suggestQueryCache.set(cacheKey, { at: Date.now(), results: res.data.results });
+        renderMenu(q, res.data.results);
+      } else {
+        closeMenu();
+      }
+    }
+
+    inputEl.addEventListener("input", () => {
+      if (debounceTimer) clearTimeout(debounceTimer);
+      const val = inputEl.value.trim();
+      if (val.length < 2 || (typeof cfg.skipWhen === "function" && cfg.skipWhen(val))) {
+        closeMenu();
+        return;
+      }
+      debounceTimer = setTimeout(() => runQuery(val), 170);
+    });
+
+    inputEl.addEventListener("keydown", (e) => {
+      if (menuEl.classList.contains("hidden") || !items.length) return;
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        activeIdx = (activeIdx + 1) % items.length;
+        updateHighlight();
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        activeIdx = activeIdx <= 0 ? (items.length - 1) : (activeIdx - 1);
+        updateHighlight();
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        closeMenu();
+      } else if (e.key === "Enter") {
+        if (activeIdx >= 0 && activeIdx < items.length) {
+          e.preventDefault();
+          e.stopPropagation();
+          selectItem(activeIdx);
+        } else {
+          closeMenu();
+        }
+      }
+    }, true);
+
+    inputEl.addEventListener("blur", () => {
+      setTimeout(() => {
+        if (!wrapEl.contains(document.activeElement)) closeMenu();
+      }, 130);
+    });
+  }
+
+  attachNickAutocomplete(hubProfileInput, {
+    onSelect: (it) => {
+      hubProfileInput.value = it.name;
+      loadProfile(it.name);
+    }
+  });
+  attachNickAutocomplete(hubH2hA, {
+    dropUp: true,
+    onSelect: (it) => {
+      h2hManuallyEdited = true;
+      hubH2hA.value = it.name;
+    }
+  });
+  attachNickAutocomplete(hubH2hB, {
+    dropUp: true,
+    onSelect: (it) => {
+      h2hManuallyEdited = true;
+      hubH2hB.value = it.name;
+    }
+  });
+
   btnHubProfileSearch.addEventListener("click", () => loadProfile(hubProfileInput.value));
   hubProfileInput.addEventListener("keydown", (e) => {
     if (e.key === "Enter") loadProfile(hubProfileInput.value);
@@ -2408,6 +2605,13 @@
     const c = document.getElementById("hub-vipkey-input").value.trim();
     if (!c) return showToast(tr("Cola o código VIP", "Pega el código VIP"), true);
     sendCmd("!ativarvip " + c);
+  });
+  const hubIgnoreInput = document.getElementById("hub-ignore-input");
+  attachNickAutocomplete(hubIgnoreInput, {
+    dropUp: true,
+    onSelect: (it) => {
+      if (hubIgnoreInput) hubIgnoreInput.value = it.name;
+    }
   });
   document.getElementById("btn-hub-ignore").addEventListener("click", () => {
     const n = document.getElementById("hub-ignore-input").value.trim();
@@ -2831,59 +3035,654 @@
     renderGoalsList();
   }
 
-  // TAB 6: MODERAÇÃO
-  async function loadModData(silent) {
-    if (!silent) {
-      hubModContent.innerHTML = '<div class="sub">' + tr("A carregar registos…", "Cargando registros…") + '</div>';
-    }
-    const res = await api.fetchHubMod();
-    if (!res || !res.ok || !res.data) {
-      hubModContent.innerHTML = '<div class="sub">' + tr("Erro ao carregar moderação.", "Error al cargar la moderación.") + '</div>';
-      return;
-    }
-    const { bans = [], mutes = [], reports = [] } = res.data;
-    const bansHtml = bans.length
-      ? bans.map((b) => '<div class="mini-row"><span>⛔ ' + escHtml(Array.isArray(b) ? b[0] : JSON.stringify(b)) + '</span></div>').join("")
-      : '<div class="sub">' + tr("Nenhum ban ativo na lista", "Ningún ban activo en la lista") + '</div>';
-    const repsHtml = reports.length
-      ? reports.slice(0, 15).map((r) =>
-          '<div class="mini-row"><span><strong>' + escHtml(r.reported || "?") + '</strong> <span class="sub">por ' + escHtml(r.reporter || "?") + '</span></span><span class="sub">' + escHtml(r.motivo || "") + '</span></div>'
-        ).join("")
-      : '<div class="sub">' + tr("Sem reports recentes", "Sin reportes recientes") + '</div>';
+  // TAB 6: MODERAÇÃO (ROLE-AWARE)
+  let modCacheData = null;
+  let activeModSubtab = "reports";
+  let lastRenderedModRoleKey = "";
+  let modArmedActionId = "";
+  let modArmedTimer = null;
 
-    hubModContent.innerHTML =
-      '<div class="hub-card-subhdr">⛔ Bans (' + bans.length + ') · 🔇 Mutes (' + mutes.length + ')</div>' +
-      '<div class="mini-list">' + bansHtml + '</div>' +
-      '<div class="hub-card-subhdr">' + tr("📢 Reports Recentes (", "📢 Reportes Recientes (") + reports.length + ')</div>' +
-      '<div class="mini-list">' + repsHtml + '</div>';
+  const MOD_ACTION_GROUPS = [
+    {
+      id: "chat-bans",
+      minTier: 1,
+      titlePt: "Chat, Mute & Ban",
+      titleEs: "Chat, Mute & Ban",
+      badgePt: "Helper+",
+      badgeEs: "Helper+",
+      actions: [
+        { id: "mute", minTier: 1, icon: "🔇", cmd: "!mute", mode: "hash_id_mute", hintPt: "#ID [+min]", hintEs: "#ID [+min]" },
+        { id: "unmute", minTier: 1, icon: "🔊", cmd: "!unmute", mode: "hash_id_or_all", hintPt: "#ID ou 'all'", hintEs: "#ID o 'all'" },
+        { id: "ban", minTier: 1, icon: "⛔", cmd: "!ban", mode: "hash_id_reason", cls: "is-danger", hintPt: "#ID [motivo]", hintEs: "#ID [motivo]" },
+        { id: "unban", minTier: 1, icon: "🔓", cmd: "!unban", mode: "target_text", cls: "is-primary", hintPt: "<nick>", hintEs: "<nick>" },
+        { id: "slow", minTier: 1, icon: "🐢", cmd: "!slow", mode: "opt_int", hintPt: "[seg]", hintEs: "[seg]" },
+        { id: "endslow", minTier: 1, icon: "⚡", cmd: "!endslow", mode: "none", hintPt: "Desligar", hintEs: "Desactivar" },
+        { id: "clearbans", minTier: 1, icon: "🧹", cmd: "!clearbans", mode: "opt_target_int", danger: true, hintPt: "Todos / #ID", hintEs: "Todos / #ID" }
+      ]
+    },
+    {
+      id: "reports-info",
+      minTier: 1,
+      titlePt: "Reports & Consultas",
+      titleEs: "Reportes & Consultas",
+      badgePt: "Helper+",
+      badgeEs: "Helper+",
+      actions: [
+        { id: "reports", minTier: 1, icon: "📢", cmd: "!reports", mode: "none", hintPt: "Ver fila", hintEs: "Ver cola" },
+        { id: "unreport", minTier: 1, icon: "🗑️", cmd: "!unreport", mode: "index_arg", hintPt: "<n.º>", hintEs: "<n.º>" },
+        { id: "reportcounts", minTier: 1, icon: "📊", cmd: "!reportcounts", mode: "none", hintPt: "Mais report.", hintEs: "Más report." },
+        { id: "afks", minTier: 1, icon: "💤", cmd: "!afks", mode: "none", hintPt: "Listar AFKs", hintEs: "Listar AFKs" },
+        { id: "inactivity", minTier: 1, icon: "⏱️", cmd: "!inactivity", mode: "none", hintPt: "Inatividade", hintEs: "Inactividad" },
+        { id: "checklowelo", minTier: 1, icon: "🔎", cmd: "!checklowelo", mode: "target_text", hintPt: "<nick>", hintEs: "<nick>" },
+        { id: "lowelobans", minTier: 1, icon: "📉", cmd: "!lowelobans", mode: "none", hintPt: "Bans Low ELO", hintEs: "Bans Low ELO" },
+        { id: "auth", minTier: 1, icon: "🔑", cmd: "!auth", mode: "target_text", hintPt: "<nick|#id>", hintEs: "<nick|#id>" },
+        { id: "whitelist", minTier: 1, icon: "🛡️", cmd: "!whitelist", mode: "opt_target", hintPt: "[auth]", hintEs: "[auth]" },
+        { id: "ap", minTier: 1, icon: "👥", cmd: "!ap", mode: "none", hintPt: "Top 3 ativos", hintEs: "Top 3 activos" },
+        { id: "vips", minTier: 1, icon: "💎", cmd: "!vips", mode: "none", hintPt: "VIPs ativos", hintEs: "VIPs activos" }
+      ]
+    },
+    {
+      id: "admin-team-eco",
+      minTier: 2,
+      titlePt: "Equipa, VIPs & Economia",
+      titleEs: "Equipo, VIPs & Economía",
+      badgePt: "Admin+",
+      badgeEs: "Admin+",
+      actions: [
+        { id: "sethelper", minTier: 2, icon: "➕", cmd: "!sethelper", mode: "hash_id_only", cls: "is-primary", hintPt: "#ID → Helper", hintEs: "#ID → Helper" },
+        { id: "removehelper", minTier: 2, icon: "➖", cmd: "!removehelper", mode: "hash_id_only", hintPt: "#ID remover", hintEs: "#ID quitar" },
+        { id: "darvip", minTier: 2, icon: "🎁", cmd: "!darvip", mode: "target_pos_num", defaultVal: "30", cls: "is-primary", hintPt: "<nick> [dias]", hintEs: "<nick> [días]" },
+        { id: "setvip", minTier: 2, icon: "💎", cmd: "!setvip", mode: "hash_id_only", hintPt: "#ID (30d)", hintEs: "#ID (30d)" },
+        { id: "novip", minTier: 2, icon: "🚫", cmd: "!novip", mode: "target_text", hintPt: "<nick|#id>", hintEs: "<nick|#id>" },
+        { id: "vipcode", minTier: 2, icon: "🎟️", cmd: "!vipcode", mode: "none", hintPt: "Gerar código", hintEs: "Generar cód." },
+        { id: "vipcodes", minTier: 2, icon: "📋", cmd: "!vipcodes", mode: "none", hintPt: "Ver códigos", hintEs: "Ver códigos" },
+        { id: "vercodigo", minTier: 2, icon: "🔐", cmd: "!vercodigo", mode: "target_text", hintPt: "<nick>", hintEs: "<nick>" },
+        { id: "givemoedas", minTier: 2, icon: "🪙", cmd: "!givemoedas", mode: "target_signed_num", hintPt: "<nick|#id> <qtd>", hintEs: "<nick|#id> <cant>" },
+        { id: "giveelo", minTier: 2, icon: "⚡", cmd: "!giveelo", mode: "target_signed_num", hintPt: "<nick|#id> <qtd>", hintEs: "<nick|#id> <cant>" },
+        { id: "desbanirlowelo", minTier: 2, icon: "🩹", cmd: "!desbanirlowelo", mode: "target_text", cls: "is-primary", hintPt: "<nick>", hintEs: "<nick>" },
+        { id: "desbanirreport", minTier: 2, icon: "🔓", cmd: "!desbanirreport", mode: "target_text", cls: "is-primary", hintPt: "<nick>", hintEs: "<nick>" },
+        { id: "reporthistory", minTier: 2, icon: "📜", cmd: "!reporthistory", mode: "none", hintPt: "Histórico", hintEs: "Historial" },
+        { id: "enviargolo", minTier: 2, icon: "⚽", cmd: "!enviargolo", mode: "opt_date", hintPt: "[AAAA-MM-DD]", hintEs: "[AAAA-MM-DD]" }
+      ]
+    },
+    {
+      id: "admin-danger",
+      minTier: 2,
+      zoneCls: "is-danger-zone",
+      titlePt: "Ações Críticas (2 cliques para confirmar)",
+      titleEs: "Acciones Críticas (2 clics para confirmar)",
+      badgePt: "Admin+",
+      badgeEs: "Admin+",
+      actions: [
+        { id: "clearreports", minTier: 2, icon: "🧹", cmd: "!clearreports", mode: "none", danger: true, hintPt: "Limpar reports", hintEs: "Limpiar rep." },
+        { id: "desbanirtodoslowelo", minTier: 2, icon: "🆘", cmd: "!desbanirtodoslowelo", mode: "none", danger: true, hintPt: "Desbanir todos", hintEs: "Desban. todos" },
+        { id: "clearstreak", minTier: 2, icon: "🔄", cmd: "!clearstreak", mode: "none", danger: true, hintPt: "Limpar streak", hintEs: "Limpiar racha" },
+        { id: "limpareficacia", minTier: 2, icon: "📊", cmd: "!limpareficacia", mode: "none", danger: true, hintPt: "Limpar passes", hintEs: "Limpiar pases" },
+        { id: "limparnomes", minTier: 2, icon: "🏷️", cmd: "!limparnomes", mode: "none", danger: true, hintPt: "Limpar dupes", hintEs: "Limpiar dupes" },
+        { id: "apagarconta", minTier: 2, icon: "❌", cmd: "!apagarconta", mode: "target_opt_confirm", danger: true, hintPt: "<alvo> [+confirm]", hintEs: "<nick> [+confirm]" },
+        { id: "eloreset", minTier: 2, icon: "🔥", cmd: "!eloreset", mode: "fixed_confirm", danger: true, hintPt: "Reset ELO = 0", hintEs: "Reset ELO = 0" },
+        { id: "fimseason", minTier: 2, icon: "🏁", cmd: "!fimseason", mode: "opt_confirm_word", danger: true, hintPt: "[confirm=reset]", hintEs: "[confirm=reset]" },
+        { id: "seasonreset", minTier: 2, icon: "⚠️", cmd: "!seasonreset", mode: "fixed_confirm", danger: true, hintPt: "Reset Season", hintEs: "Reset Temp." }
+      ]
+    },
+    {
+      id: "master-only",
+      minTier: 3,
+      zoneCls: "is-master-zone",
+      titlePt: "Controlo Dono (Master)",
+      titleEs: "Control Dueño (Master)",
+      badgePt: "Dono",
+      badgeEs: "Dueño",
+      actions: [
+        { id: "setadmin", minTier: 3, icon: "👑", cmd: "!setadmin", mode: "hash_id_only", danger: true, hintPt: "#ID → Admin", hintEs: "#ID → Admin" },
+        { id: "setplayer", minTier: 3, icon: "👤", cmd: "!setplayer", mode: "hash_id_only", danger: true, hintPt: "#ID → Player", hintEs: "#ID → Player" },
+        { id: "wall", minTier: 3, icon: "📣", cmd: "!wall", mode: "opt_int", hintPt: "[1-10 seg]", hintEs: "[1-10 seg]" }
+      ]
+    }
+  ];
+
+  function getModRoleStr() {
+    const srv = modCacheData && modCacheData.role ? String(modCacheData.role).trim().toLowerCase() : "";
+    const prof = myProfileData && myProfileData.player && myProfileData.player.role ? String(myProfileData.player.role).trim().toLowerCase() : "";
+    return srv || prof || "";
   }
 
-  document.getElementById("btn-hub-mod-unban").addEventListener("click", () => {
-    const t = document.getElementById("hub-mod-target").value.trim();
-    if (!t) return showToast(tr("Escreve o nick ou ID", "Escribe el nick o ID"), true);
-    sendCmd("!unban " + t);
-  });
-  document.getElementById("btn-hub-mod-unmute").addEventListener("click", () => {
-    const t = document.getElementById("hub-mod-target").value.trim();
-    if (!t) return showToast(tr("Escreve o nick", "Escribe el nick"), true);
-    sendCmd("!unmute " + t);
-  });
-  document.getElementById("btn-hub-mod-vip").addEventListener("click", () => {
-    const t = document.getElementById("hub-mod-target").value.trim();
-    const v = document.getElementById("hub-mod-val").value.trim() || "30";
-    if (!t) return showToast(tr("Escreve o nick", "Escribe el nick"), true);
-    sendCmd("!setvip " + t + " " + v);
-  });
-  document.getElementById("btn-hub-mod-elo").addEventListener("click", () => {
-    const t = document.getElementById("hub-mod-target").value.trim();
-    const v = document.getElementById("hub-mod-val").value.trim();
-    if (!t || !v) return showToast(tr("Preenche nick e valor", "Rellena nick y valor"), true);
-    sendCmd("!giveelo " + t + " " + v);
-  });
-  document.getElementById("btn-hub-mod-coins").addEventListener("click", () => {
-    const t = document.getElementById("hub-mod-target").value.trim();
-    const v = document.getElementById("hub-mod-val").value.trim();
-    if (!t || !v) return showToast(tr("Preenche nick e valor", "Rellena nick y valor"), true);
-    sendCmd("!givemoedas " + t + " " + v);
+  function disarmModAction() {
+    modArmedActionId = "";
+    if (modArmedTimer) {
+      clearTimeout(modArmedTimer);
+      modArmedTimer = null;
+    }
+    if (hubModActions) {
+      hubModActions.querySelectorAll(".mod-btn.is-armed").forEach((b) => {
+        b.classList.remove("is-armed");
+        const h = b.querySelector(".mod-btn-hint");
+        if (h && b.dataset.origHint !== undefined) h.textContent = b.dataset.origHint;
+      });
+    }
+  }
+
+  function setModTarget(val) {
+    if (!hubModTargetInput) return;
+    hubModTargetInput.value = String(val || "").trim();
+    renderModRoster();
+  }
+
+  function resolveHashIdFromTarget(rawTarget) {
+    const clean = String(rawTarget || "").trim();
+    if (!clean) return "";
+    if (/^#\d+$/.test(clean)) return clean;
+    const roster = lastStatus && lastStatus.roster && typeof lastStatus.roster === "object" ? lastStatus.roster : null;
+    if (roster) {
+      const low = clean.toLowerCase();
+      const matchedKey = Object.keys(roster).find((k) => String(k).trim().toLowerCase() === low);
+      const info = matchedKey ? roster[matchedKey] : null;
+      if (info && info.id != null && Number.isFinite(Number(info.id))) {
+        return "#" + Number(info.id);
+      }
+    }
+    return "";
+  }
+
+  function buildModCommandString(act) {
+    const target = hubModTargetInput ? hubModTargetInput.value.trim() : "";
+    const val = hubModValInput ? hubModValInput.value.trim() : "";
+
+    if (act.mode === "none") {
+      return { ok: true, cmd: act.cmd };
+    }
+    if (act.mode === "fixed_confirm") {
+      return { ok: true, cmd: act.cmd + " confirm" };
+    }
+    if (act.mode === "opt_confirm_word") {
+      const lowerVal = val.toLowerCase();
+      return { ok: true, cmd: (lowerVal === "confirm" || lowerVal === "reset") ? (act.cmd + " confirm") : act.cmd };
+    }
+    if (act.mode === "opt_int") {
+      if (!val) return { ok: true, cmd: act.cmd };
+      if (!/^\d+$/.test(val)) {
+        return { ok: false, err: tr("Valor inválido — escreve apenas números (segundos).", "Valor inválido — escribe solo números (segundos).") };
+      }
+      return { ok: true, cmd: act.cmd + " " + val };
+    }
+    if (act.mode === "opt_date") {
+      if (!val) return { ok: true, cmd: act.cmd };
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(val)) {
+        return { ok: false, err: tr("Data inválida — usa AAAA-MM-DD (ex: 2026-12-28).", "Fecha inválida — usa AAAA-MM-DD (ej: 2026-12-28).") };
+      }
+      return { ok: true, cmd: act.cmd + " " + val };
+    }
+    if (act.mode === "opt_target") {
+      return { ok: true, cmd: target ? (act.cmd + " " + target) : act.cmd };
+    }
+    if (act.mode === "opt_target_int") {
+      const candidate = /^\d+$/.test(target) ? target : (/^\d+$/.test(val) ? val : "");
+      return { ok: true, cmd: candidate ? (act.cmd + " " + candidate) : act.cmd };
+    }
+    if (act.mode === "index_arg") {
+      const idxStr = /^\d+$/.test(target) ? target : (/^\d+$/.test(val) ? val : "");
+      if (!idxStr) {
+        return { ok: false, err: tr("Indica o n.º do report no alvo/valor (ex: 1).", "Indica el n.º del reporte (ej: 1).") };
+      }
+      return { ok: true, cmd: act.cmd + " " + idxStr };
+    }
+    if (act.mode === "target_text") {
+      if (!target) return { ok: false, err: tr("Seleciona ou escreve o alvo primeiro.", "Selecciona o escribe el objetivo primero.") };
+      return { ok: true, cmd: act.cmd + " " + target };
+    }
+    if (act.mode === "target_opt_confirm") {
+      if (!target) return { ok: false, err: tr("Escreve o nick, #ID ou auth do jogador.", "Escribe el nick, #ID o auth del jugador.") };
+      const withConfirm = val.toLowerCase() === "confirm";
+      return { ok: true, cmd: act.cmd + " " + target + (withConfirm ? " confirm" : "") };
+    }
+    if (act.mode === "target_pos_num") {
+      if (!target) return { ok: false, err: tr("Seleciona ou escreve o nick/#ID primeiro.", "Selecciona o escribe el nick/#ID primero.") };
+      const numStr = val || act.defaultVal || "30";
+      if (!/^\d+$/.test(numStr) || Number(numStr) <= 0) {
+        return { ok: false, err: tr("Indica um número de dias válido (ex: 30).", "Indica un número de días válido (ej: 30).") };
+      }
+      return { ok: true, cmd: act.cmd + " " + target + " " + numStr };
+    }
+    if (act.mode === "target_signed_num") {
+      if (!target) return { ok: false, err: tr("Seleciona ou escreve o nick/#ID primeiro.", "Selecciona o escribe el nick/#ID primero.") };
+      if (!/^-?\d+$/.test(val) || Number(val) === 0) {
+        return { ok: false, err: tr("Preenche o campo de valor com uma quantidade (ex: 500 ou -50).", "Rellena el valor con una cantidad (ej: 500 o -50).") };
+      }
+      return { ok: true, cmd: act.cmd + " " + target + " " + val };
+    }
+    if (act.mode === "hash_id_or_all") {
+      if (!target) return { ok: false, err: tr("Escreve #ID (ex: #12) ou 'all'.", "Escribe #ID (ej: #12) o 'all'.") };
+      if (target.toLowerCase() === "all") return { ok: true, cmd: act.cmd + " all" };
+      const idTok = resolveHashIdFromTarget(target);
+      if (!idTok) {
+        return { ok: false, err: tr("Este comando requer #ID (ex: #12) ou 'all'. Usa 🔑 !auth para ver.", "Este comando requiere #ID (ej: #12) o 'all'. Usa 🔑 !auth para verlo.") };
+      }
+      return { ok: true, cmd: act.cmd + " " + idTok };
+    }
+    if (act.mode === "hash_id_only" || act.mode === "hash_id_mute" || act.mode === "hash_id_reason") {
+      if (!target) return { ok: false, err: tr("Este comando requer #ID (ex: #12). Usa 🔑 !auth para descobrir.", "Este comando requiere #ID (ej: #12). Usa 🔑 !auth para verlo.") };
+      const idTok = resolveHashIdFromTarget(target);
+      if (!idTok) {
+        return { ok: false, err: tr("Este comando requer #ID (ex: #12). Clica em 🔑 !auth para ver o ID na sala.", "Este comando requiere #ID (ej: #12). Pulsa 🔑 !auth para ver el ID en la sala.") };
+      }
+      if (act.mode === "hash_id_mute" && /^\d+$/.test(val) && Number(val) > 0) {
+        return { ok: true, cmd: act.cmd + " " + val + " " + idTok };
+      }
+      if (act.mode === "hash_id_reason" && val) {
+        return { ok: true, cmd: act.cmd + " " + idTok + " " + val };
+      }
+      return { ok: true, cmd: act.cmd + " " + idTok };
+    }
+    return { ok: true, cmd: act.cmd };
+  }
+
+  async function executeModAction(act, btnEl) {
+    const built = buildModCommandString(act);
+    if (!built.ok) {
+      disarmModAction();
+      showToast(built.err, true);
+      return;
+    }
+    if (act.danger && modArmedActionId !== act.id) {
+      disarmModAction();
+      modArmedActionId = act.id;
+      if (btnEl) {
+        btnEl.classList.add("is-armed");
+        const h = btnEl.querySelector(".mod-btn-hint");
+        if (h) {
+          btnEl.dataset.origHint = h.textContent;
+          h.textContent = tr("Clica outra vez!", "¡Pulsa otra vez!");
+        }
+      }
+      modArmedTimer = setTimeout(disarmModAction, 4000);
+      showToast(tr("Confirmação: clica outra vez em " + act.cmd + " para executar.", "Confirmación: pulsa otra vez en " + act.cmd + " para ejecutar."));
+      return;
+    }
+    disarmModAction();
+    const ok = await sendCmd(built.cmd);
+    if (ok && /!(unban|unmute|ban|unreport|clearreports|desbanir|clearbans|vipcode|sethelper|removehelper|darvip|setvip|novip|setadmin|setplayer)/i.test(act.cmd)) {
+      setTimeout(() => {
+        if (hubIsOpen && activeHubTab === "mod") loadModData(true);
+      }, 900);
+    }
+  }
+
+  function renderModRoleBadge(roleStr) {
+    if (!hubModRoleBadge) return;
+    const r = String(roleStr || "").trim().toLowerCase();
+    hubModRoleBadge.className = "mod-role-badge";
+    if (r === "master") {
+      hubModRoleBadge.classList.add("is-master");
+      hubModRoleBadge.textContent = tr("👑 DONO (MASTER)", "👑 DUEÑO (MASTER)");
+    } else if (r === "admin") {
+      hubModRoleBadge.classList.add("is-admin");
+      hubModRoleBadge.textContent = "⚡ ADMIN";
+    } else if (r === "moderator" || r === "mod") {
+      hubModRoleBadge.textContent = "🛡️ MODERADOR";
+    } else {
+      hubModRoleBadge.textContent = "🛡️ HELPER";
+    }
+  }
+
+  function renderModRoster() {
+    if (!hubModRoster || !hubModRosterHdr) return;
+    const roster = lastStatus && lastStatus.roster && typeof lastStatus.roster === "object" ? lastStatus.roster : null;
+    const entries = roster ? Object.keys(roster).map((name) => Object.assign({ name }, roster[name])) : [];
+    const currentTargetLow = hubModTargetInput ? hubModTargetInput.value.trim().toLowerCase() : "";
+
+    if (!entries.length) {
+      hubModRosterHdr.textContent = tr("🟢 Na sala — entra na FutsalTuga para listar jogadores", "🟢 En sala — entra en FutsalTuga para listar jugadores");
+      hubModRoster.innerHTML = '<span class="sub">' + tr("Sem jogadores online registados no estado da sala.", "Sin jugadores en línea registrados.") + '</span>';
+      return;
+    }
+
+    entries.sort((a, b) => {
+      const ta = a.team === 1 ? 0 : (a.team === 2 ? 1 : (a.afk ? 3 : 2));
+      const tb = b.team === 1 ? 0 : (b.team === 2 ? 1 : (b.afk ? 3 : 2));
+      if (ta !== tb) return ta - tb;
+      return String(a.name).localeCompare(String(b.name));
+    });
+
+    hubModRosterHdr.textContent = tr("🟢 Na sala (" + entries.length + ") — clica para selecionar alvo", "🟢 En sala (" + entries.length + ") — pulsa para elegir objetivo");
+    hubModRoster.innerHTML = entries.map((p) => {
+      const teamCls = p.team === 1 ? "is-red" : (p.team === 2 ? "is-blue" : "");
+      const afkCls = p.afk ? "is-afk" : "";
+      const idStr = p.id != null ? ("#" + p.id) : "";
+      const isSelected = currentTargetLow && (currentTargetLow === p.name.toLowerCase() || (idStr && currentTargetLow === idStr.toLowerCase()));
+      const tip = (p.id != null ? ("ID #" + p.id + " · ") : "") + (p.afk ? "AFK" : (p.team === 1 ? "Red" : (p.team === 2 ? "Blue" : "Spec")));
+      return '<button type="button" class="mod-roster-pill ' + teamCls + ' ' + afkCls + (isSelected ? ' active' : '') + '" data-roster-nick="' + escHtml(p.name) + '" title="' + escHtml(tip) + '">' +
+        (idStr ? '<span class="mod-cnt-chip">' + escHtml(idStr) + '</span>' : '') +
+        '<span>' + escHtml(p.name) + '</span>' +
+        (p.afk ? '<span>💤</span>' : '') +
+      '</button>';
+    }).join("");
+
+    hubModRoster.querySelectorAll(".mod-roster-pill[data-roster-nick]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const nick = btn.getAttribute("data-roster-nick") || "";
+        if (hubModTargetInput && hubModTargetInput.value.trim().toLowerCase() === nick.toLowerCase()) {
+          setModTarget("");
+        } else {
+          setModTarget(nick);
+        }
+      });
+    });
+  }
+
+  function renderModPanelForRole() {
+    if (!hubModActions) return;
+    const roleStr = getModRoleStr();
+    const tier = getModTierRank(roleStr);
+    const langKey = config && config.language ? config.language : "pt";
+    renderModRoleBadge(roleStr);
+    const renderKey = roleStr + "|" + tier + "|" + langKey;
+    if (lastRenderedModRoleKey === renderKey && hubModActions.children.length > 0) return;
+    lastRenderedModRoleKey = renderKey;
+    disarmModAction();
+
+    if (tier <= 0) {
+      hubModActions.innerHTML = '<div class="sub">' + tr("Sem permissões de moderação associadas a esta conta.", "Sin permisos de moderación asociados a esta cuenta.") + '</div>';
+      return;
+    }
+
+    const visibleGroups = MOD_ACTION_GROUPS.filter((g) => tier >= g.minTier);
+    hubModActions.innerHTML = visibleGroups.map((g) => {
+      const groupActions = g.actions.filter((a) => tier >= a.minTier);
+      const btnsHtml = groupActions.map((a) => {
+        const hint = tr(a.hintPt || "", a.hintEs || a.hintPt || "");
+        const cls = "mod-btn" + (a.cls ? " " + a.cls : "") + (a.danger ? " is-danger" : "");
+        return '<button type="button" class="' + cls + '" data-mod-action="' + escHtml(a.id) + '">' +
+          '<span class="mod-btn-top">' + a.icon + ' ' + escHtml(a.cmd) + '</span>' +
+          (hint ? '<span class="mod-btn-hint">' + escHtml(hint) + '</span>' : '') +
+        '</button>';
+      }).join("");
+      return '<div class="mod-section-group' + (g.zoneCls ? ' ' + g.zoneCls : '') + '">' +
+        '<div class="mod-section-hdr">' +
+          '<span>' + escHtml(tr(g.titlePt, g.titleEs)) + '</span>' +
+          '<span class="mod-section-badge">' + escHtml(tr(g.badgePt, g.badgeEs)) + '</span>' +
+        '</div>' +
+        '<div class="mod-btn-grid">' + btnsHtml + '</div>' +
+      '</div>';
+    }).join("");
+
+    const actionMap = new Map();
+    MOD_ACTION_GROUPS.forEach((g) => g.actions.forEach((a) => actionMap.set(a.id, a)));
+    hubModActions.querySelectorAll(".mod-btn[data-mod-action]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const act = actionMap.get(btn.getAttribute("data-mod-action"));
+        if (act) executeModAction(act, btn);
+      });
+    });
+  }
+
+  function formatModTs(ts) {
+    if (!ts) return "";
+    const d = new Date(ts);
+    if (isNaN(d.getTime())) return String(ts);
+    return d.toLocaleString(dl(), { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  }
+
+  function renderModRightPanel() {
+    if (!hubModContent || !hubModSubtabs) return;
+    const data = modCacheData || {};
+    const tier = getModTierRank(getModRoleStr());
+    if (activeModSubtab === "codes" && tier < 2) activeModSubtab = "reports";
+
+    const bans = Array.isArray(data.bans) ? data.bans : [];
+    const activeLogBans = Array.isArray(data.activeLogBans) ? data.activeLogBans : [];
+    const mutes = Array.isArray(data.mutes) ? data.mutes : [];
+    const reports = Array.isArray(data.reports) ? data.reports : [];
+    const topReported = Array.isArray(data.topReported) ? data.topReported : [];
+    const staffList = Array.isArray(data.staffList) ? data.staffList : [];
+    const vipCodes = Array.isArray(data.vipCodes) ? data.vipCodes : [];
+    const unusedVipCount = vipCodes.filter((c) => !c.used).length;
+
+    const tabs = [
+      { id: "reports", label: tr("📢 Reports", "📢 Reportes") + " (" + reports.length + ")" },
+      { id: "bans", label: tr("⛔ Bans", "⛔ Bans") + " (" + (activeLogBans.length + bans.length) + ")" },
+      { id: "staff", label: tr("👥 Equipa", "👥 Equipo") + " (" + staffList.length + ")" }
+    ];
+    if (tier >= 2) {
+      tabs.push({ id: "codes", label: "🎟️ VIP (" + unusedVipCount + "/" + vipCodes.length + ")" });
+    }
+
+    hubModSubtabs.innerHTML = tabs.map((t) =>
+      '<button type="button" class="mod-subtab' + (activeModSubtab === t.id ? ' active' : '') + '" data-mod-subtab="' + t.id + '">' + escHtml(t.label) + '</button>'
+    ).join("");
+
+    hubModSubtabs.querySelectorAll(".mod-subtab").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeModSubtab = btn.getAttribute("data-mod-subtab") || "reports";
+        renderModRightPanel();
+      });
+    });
+
+    if (activeModSubtab === "reports") {
+      const repsHtml = reports.length
+        ? reports.map((r) =>
+            '<div class="mod-item-row">' +
+              '<div class="mod-item-main">' +
+                '<div class="mod-item-title">' +
+                  '<span class="mod-cnt-chip">#' + Number(r.index) + '</span>' +
+                  '<span class="mod-pill-click" data-fill-target="' + escHtml(r.reported || "") + '">' + escHtml(r.reported || "?") + '</span>' +
+                  '<span class="sub">' + tr("por ", "por ") + escHtml(r.reporter || "?") + '</span>' +
+                '</div>' +
+                '<div class="mod-item-sub">' + escHtml(r.motivo || tr("Sem motivo", "Sin motivo")) + (r.time ? (" · " + escHtml(formatModTs(r.time))) : "") + '</div>' +
+              '</div>' +
+              '<div class="mod-item-actions">' +
+                '<button type="button" class="mod-inline-btn is-danger" data-quick-cmd="!unreport ' + Number(r.index) + '" title="!unreport ' + Number(r.index) + '">✕ !unreport</button>' +
+              '</div>' +
+            '</div>'
+          ).join("")
+        : '<div class="sub" style="margin-bottom:10px;">' + tr("Sem reports ativos na fila.", "Sin reportes activos en cola.") + '</div>';
+
+      const topHtml = topReported.length
+        ? '<div class="mod-roster-bar">' + topReported.map((t) => {
+            const hasNick = t.name && t.name !== "(sem nick)";
+            const disp = hasNick
+              ? t.name
+              : (tr("(sem nick)", "(sin nick)") + " (" + String(t.key || "").replace(/^a:/, "").slice(0, 6) + ")");
+            return '<button type="button" class="mod-roster-pill"' +
+              (hasNick ? (' data-fill-target="' + escHtml(t.name) + '"') : ' style="opacity:0.7;cursor:default;"') + '>' +
+              '<span>' + escHtml(disp) + '</span>' +
+              '<span class="mod-cnt-chip">' + Number(t.count) + '×</span>' +
+            '</button>';
+          }).join("") + '</div>'
+        : '<div class="sub">' + tr("Sem histórico agregado de reports.", "Sin historial agregado.") + '</div>';
+
+      hubModContent.innerHTML =
+        '<div class="hub-card-subhdr">' + tr("📢 Reports Ativos (", "📢 Reportes Activos (") + reports.length + (data.reportsTotal > reports.length ? ("/" + data.reportsTotal) : "") + ')</div>' +
+        repsHtml +
+        '<div class="hub-card-subhdr" style="margin-top:10px;">' + tr("📊 Mais Reportados", "📊 Más Reportados") + '</div>' +
+        topHtml;
+    } else if (activeModSubtab === "bans") {
+      const logBansHtml = activeLogBans.length
+        ? activeLogBans.map((b) => {
+            const unbanCmd = b.isLowElo ? ("!desbanirlowelo " + b.playerName) : ("!desbanirreport " + b.playerName);
+            return '<div class="mod-item-row">' +
+              '<div class="mod-item-main">' +
+                '<div class="mod-item-title">' +
+                  '<span class="mod-pill-click" data-fill-target="' + escHtml(b.playerName) + '">' + escHtml(b.playerName) + '</span>' +
+                  '<span class="mod-cnt-chip">' + (b.isLowElo ? "Low-ELO" : "Report") + '</span>' +
+                  (b.elo != null ? '<span class="sub">ELO ' + escHtml(String(b.elo)) + '</span>' : '') +
+                '</div>' +
+                '<div class="mod-item-sub">' + escHtml(b.reason || "") + (b.unbanDate ? (" · " + tr("Até ", "Hasta ") + escHtml(formatModTs(b.unbanDate))) : "") + '</div>' +
+              '</div>' +
+              (tier >= 2
+                ? '<div class="mod-item-actions"><button type="button" class="mod-inline-btn" data-quick-cmd="' + escHtml(unbanCmd) + '" title="' + escHtml(unbanCmd) + '">🔓</button></div>'
+                : '') +
+            '</div>';
+          }).join("")
+        : '<div class="sub" style="margin-bottom:8px;">' + tr("Sem bans ativos no registo Low-ELO/Reports.", "Sin bans activos de Low-ELO/Reportes.") + '</div>';
+
+      const roomBansHtml = bans.length
+        ? bans.map((b) => {
+            const bName = b && typeof b === "object" ? String(b.name || "?") : String(b);
+            const bCount = b && typeof b === "object" && b.count > 1 ? Number(b.count) : 1;
+            const looksUrl = /(haxball\.app|http)/i.test(bName);
+            return '<div class="mod-item-row">' +
+              '<div class="mod-item-main">' +
+                '<div class="mod-item-title">' +
+                  '<span>⛔</span>' +
+                  '<span class="mod-pill-click" data-fill-target="' + escHtml(bName) + '">' + escHtml(bName) + '</span>' +
+                  (bCount > 1 ? '<span class="mod-cnt-chip">×' + bCount + '</span>' : '') +
+                '</div>' +
+              '</div>' +
+              (!looksUrl
+                ? '<div class="mod-item-actions"><button type="button" class="mod-inline-btn" data-quick-cmd="!unban ' + escHtml(bName) + '" title="!unban ' + escHtml(bName) + '">🔓 !unban</button></div>'
+                : '') +
+            '</div>';
+          }).join("")
+        : '<div class="sub" style="margin-bottom:8px;">' + tr("Nenhum ban na lista da sala.", "Ningún ban en la lista de la sala.") + '</div>';
+
+      const mutesHtml = mutes.length
+        ? mutes.map((m) => {
+            const mName = typeof m === "object" ? (m.name || m.auth || "?") : String(m);
+            const mAuth = typeof m === "object" && m.auth ? String(m.auth) : "";
+            return '<div class="mod-item-row">' +
+              '<div class="mod-item-main">' +
+                '<div class="mod-item-title"><span>🔇</span><span class="mod-pill-click" data-fill-target="' + escHtml(mName) + '">' + escHtml(mName) + '</span></div>' +
+                (mAuth && mAuth !== mName ? '<div class="mod-item-sub">' + escHtml(mAuth.slice(0, 18) + (mAuth.length > 18 ? "…" : "")) + '</div>' : '') +
+              '</div>' +
+            '</div>';
+          }).join("")
+        : '<div class="sub">' + tr("Sem jogadores mutados neste momento.", "Sin jugadores silenciados ahora.") + '</div>';
+
+      hubModContent.innerHTML =
+        '<div class="hub-card-subhdr">' + tr("📉 Bans Automáticos (Low-ELO / Reports) (", "📉 Bans Automáticos (Low-ELO / Reportes) (") + activeLogBans.length + ')</div>' +
+        logBansHtml +
+        '<div class="hub-card-subhdr" style="margin-top:10px;">⛔ Bans da Sala (' + bans.length + (data.bansTotal > bans.length ? (" / " + data.bansTotal + " total") : "") + ')</div>' +
+        roomBansHtml +
+        '<div class="hub-card-subhdr" style="margin-top:10px;">🔇 Mutes Ativos (' + mutes.length + ')</div>' +
+        mutesHtml;
+    } else if (activeModSubtab === "staff") {
+      const rosterLow = new Set();
+      if (lastStatus && lastStatus.roster && typeof lastStatus.roster === "object") {
+        Object.keys(lastStatus.roster).forEach((k) => rosterLow.add(String(k).trim().toLowerCase()));
+      }
+      hubModContent.innerHTML = staffList.length
+        ? staffList.map((s) => {
+            const sr = String(s.role || "").toLowerCase();
+            const rIcon = sr === "master" ? "👑" : (sr === "admin" ? "⚡" : "🛡️");
+            const isOnline = rosterLow.has(String(s.name || "").trim().toLowerCase());
+            return '<div class="mod-item-row">' +
+              '<div class="mod-item-main">' +
+                '<div class="mod-item-title">' +
+                  '<span>' + rIcon + '</span>' +
+                  '<span class="mod-pill-click" data-fill-target="' + escHtml(s.name) + '">' + escHtml(s.name) + '</span>' +
+                  '<span class="mod-cnt-chip">' + escHtml(sr.toUpperCase()) + '</span>' +
+                  (isOnline ? '<span class="mod-cnt-chip" style="color:#56d364;">🟢 Online</span>' : '') +
+                '</div>' +
+                '<div class="mod-item-sub">ELO ' + Number(s.elo || 0) + (s.rank ? (" · #" + s.rank) : "") + '</div>' +
+              '</div>' +
+            '</div>';
+          }).join("")
+        : '<div class="sub">' + tr("Sem membros de equipa registados.", "Sin miembros del equipo registrados.") + '</div>';
+    } else if (activeModSubtab === "codes" && tier >= 2) {
+      const sortedCodes = vipCodes.slice().sort((a, b) => Number(!!a.used) - Number(!!b.used) || (b.generatedAt || 0) - (a.generatedAt || 0));
+      hubModContent.innerHTML = sortedCodes.length
+        ? sortedCodes.slice(0, 40).map((c) => {
+            const expTxt = c.expiresAt ? formatModTs(c.expiresAt) : "";
+            return '<div class="mod-item-row" style="' + (c.used ? 'opacity:0.58;' : '') + '">' +
+              '<div class="mod-item-main">' +
+                '<div class="mod-item-title">' +
+                  '<span class="mod-code-mono">' + escHtml(c.code) + '</span>' +
+                  '<span class="mod-cnt-chip">' + (c.used ? tr("Usado", "Usado") : tr("Livre", "Libre")) + '</span>' +
+                '</div>' +
+                '<div class="mod-item-sub">' +
+                  (c.used
+                    ? (tr("Por ", "Por ") + escHtml(c.usedBy || "?") + (c.usedAt ? (" · " + escHtml(formatModTs(c.usedAt))) : ""))
+                    : (expTxt ? (tr("Expira: ", "Expira: ") + escHtml(expTxt)) : tr("Disponível para ativar", "Disponible para activar"))) +
+                '</div>' +
+              '</div>' +
+              (!c.used
+                ? '<div class="mod-item-actions"><button type="button" class="mod-inline-btn" data-copy-code="' + escHtml(c.code) + '">📋 ' + tr("Copiar", "Copiar") + '</button></div>'
+                : '') +
+            '</div>';
+          }).join("")
+        : '<div class="sub">' + tr("Nenhum código VIP encontrado.", "No hay códigos VIP.") + '</div>';
+    }
+
+    hubModContent.querySelectorAll("[data-fill-target]").forEach((el) => {
+      el.addEventListener("click", () => {
+        const nick = el.getAttribute("data-fill-target") || "";
+        if (nick) {
+          setModTarget(nick);
+          showToast(tr("Alvo selecionado: " + nick, "Objetivo seleccionado: " + nick));
+        }
+      });
+    });
+
+    hubModContent.querySelectorAll("[data-quick-cmd]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const cmd = btn.getAttribute("data-quick-cmd");
+        if (!cmd) return;
+        const sent = await sendCmd(cmd);
+        if (sent) {
+          setTimeout(() => {
+            if (hubIsOpen && activeHubTab === "mod") loadModData(true);
+          }, 900);
+        }
+      });
+    });
+
+    hubModContent.querySelectorAll("[data-copy-code]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const code = btn.getAttribute("data-copy-code") || "";
+        if (!code) return;
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(code);
+          }
+          showToast(tr("Código copiado: " + code, "Código copiado: " + code));
+        } catch (e) {
+          if (hubModValInput) hubModValInput.value = code;
+          showToast(code);
+        }
+      });
+    });
+  }
+
+  async function loadModData(silent) {
+    renderModRoster();
+    renderModPanelForRole();
+    if (!silent && !modCacheData && hubModContent) {
+      hubModContent.innerHTML = '<div class="sub">' + tr("A carregar registos…", "Cargando registros…") + '</div>';
+    }
+    const requester = myProfileNick || (await api.getPlayerNick()) || "";
+    const res = await api.fetchHubMod(requester);
+    if (!res || !res.ok || !res.data) {
+      if (res && res.data && res.data.forbidden) {
+        const modTabBtn = document.querySelector('.hub-tab-btn[data-hub-tab="mod"]');
+        if (modTabBtn) modTabBtn.classList.add("hidden");
+        if (activeHubTab === "mod") switchHubTab("profile");
+        showToast(tr("Acesso reservado a Helpers, Moderadores, Admins e Dono.", "Acceso reservado a Helpers, Moderadores, Admins y Dueño."), true);
+        return;
+      }
+      if (!silent && hubModContent) {
+        hubModContent.innerHTML = '<div class="sub">' + tr("Erro ao carregar moderação.", "Error al cargar la moderación.") + '</div>';
+      }
+      return;
+    }
+    modCacheData = res.data;
+    renderModPanelForRole();
+    renderModRoster();
+    renderModRightPanel();
+  }
+
+  if (btnHubModClearTarget) {
+    btnHubModClearTarget.addEventListener("click", () => setModTarget(""));
+  }
+  if (hubModTargetInput) {
+    hubModTargetInput.addEventListener("input", () => renderModRoster());
+    attachNickAutocomplete(hubModTargetInput, {
+      skipWhen: (q) => q.startsWith("#") || q.toLowerCase() === "all",
+      onSelect: (it) => setModTarget(it.name)
+    });
+  }
+  document.querySelectorAll(".mod-val-chip[data-mod-val]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (hubModValInput) hubModValInput.value = btn.getAttribute("data-mod-val") || "";
+    });
   });
 })();

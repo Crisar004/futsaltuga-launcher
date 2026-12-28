@@ -3650,16 +3650,12 @@
       if (direct) return String(direct).trim();
     } catch (e) { /* ignore */ }
     try {
-      const inp = document.querySelector(".choose-nickname-view input");
-      if (inp && inp.value) return String(inp.value).trim();
       const frs = document.querySelectorAll("iframe");
       for (let i = 0; i < frs.length; i++) {
         const d = frs[i].contentDocument;
         if (!d) continue;
         const n = d.defaultView && d.defaultView.localStorage ? d.defaultView.localStorage.getItem("player_name") : "";
         if (n) return String(n).trim();
-        const fInp = d.querySelector(".choose-nickname-view input");
-        if (fInp && fInp.value) return String(fInp.value).trim();
       }
     } catch (e) { /* ignore */ }
     return "";

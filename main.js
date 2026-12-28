@@ -2,6 +2,7 @@ const { app, BrowserWindow, WebContentsView, ipcMain, shell, screen, Notificatio
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
+const crypto = require("crypto");
 const http = require("http");
 const https = require("https");
 const i18n = require("./i18n");
@@ -20,6 +21,7 @@ const SIDEBAR_COLLAPSED_WIDTH = 0;
 const DEFAULT_CONFIG = {
   language: "",
   lastNick: "",
+  appInstanceId: "",
   fpsCap: 0,
   perfLogsEnabled: false,
   hideChat: false,
@@ -48,6 +50,10 @@ function getConfigPath() {
   return path.join(app.getPath("userData"), "config.json");
 }
 
+function ensureAppInstanceId() {
+  return crypto.randomUUID ? crypto.randomUUID() : crypto.randomBytes(12).toString("hex");
+}
+
 function loadConfig() {
   try {
     const raw = fs.readFileSync(getConfigPath(), "utf8");
@@ -55,9 +61,16 @@ function loadConfig() {
     merged.fpsCap = normalizeFpsCap(merged.fpsCap);
     merged.language = i18n.normalizeLang(merged.language);
     merged.lastNick = String(merged.lastNick || "").trim().slice(0, 40);
+    merged.appInstanceId = String(merged.appInstanceId || "").trim().slice(0, 48);
+    if (!merged.appInstanceId) {
+      merged.appInstanceId = ensureAppInstanceId();
+      saveConfig(merged);
+    }
     return merged;
   } catch (e) {
-    return Object.assign({}, DEFAULT_CONFIG);
+    const fresh = Object.assign({}, DEFAULT_CONFIG, { appInstanceId: ensureAppInstanceId() });
+    saveConfig(fresh);
+    return fresh;
   }
 }
 
@@ -284,6 +297,9 @@ function buildStatusUrlWithPresence() {
         u.searchParams.set("nick", cachedPlayerNick);
       }
       u.searchParams.set("v", app.getVersion());
+      if (currentConfig.appInstanceId) {
+        u.searchParams.set("aid", currentConfig.appInstanceId);
+      }
       const activeLang = i18n.resolveLang(currentConfig.language);
       if (activeLang) u.searchParams.set("lang", activeLang);
     }
@@ -1052,6 +1068,15 @@ ipcMain.handle("fetch-hub-rankings", (_evt, cat, q, limit) => {
   return fetchJson(url, 4000);
 });
 
+ipcMain.handle("fetch-hub-suggest", (_evt, q, limit) => {
+  const clean = String(q || "").trim();
+  if (!clean) return { ok: true, data: { ok: true, q: "", results: [] } };
+  const base = getApiBaseUrl();
+  const url = base + "/launcher/suggest?q=" + encodeURIComponent(clean) +
+    "&limit=" + encodeURIComponent(limit || 8);
+  return fetchJson(url, 3000);
+});
+
 ipcMain.handle("fetch-hub-profile", (_evt, name, requesterArg) => {
   const base = getApiBaseUrl();
   const reqNick = String(requesterArg || "").trim() || cachedPlayerNick || currentConfig.lastNick || "";
@@ -1066,9 +1091,11 @@ ipcMain.handle("fetch-hub-h2h", (_evt, a, b) => {
   return fetchJson(url, 4000);
 });
 
-ipcMain.handle("fetch-hub-mod", () => {
+ipcMain.handle("fetch-hub-mod", (_evt, requesterArg) => {
   const base = getApiBaseUrl();
-  return fetchJson(base + "/launcher/mod", 4000);
+  const reqNick = String(requesterArg || "").trim() || cachedPlayerNick || currentConfig.lastNick || "";
+  if (!reqNick) return { ok: false, forbidden: true };
+  return fetchJson(base + "/launcher/mod?requester=" + encodeURIComponent(reqNick), 4000);
 });
 
 ipcMain.handle("fetch-app-users", (_evt, nickArg) => {

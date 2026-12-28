@@ -51,7 +51,7 @@
         <button class="hub-tab-btn" data-hub-tab="shop">🪙 Loja &amp; Missões</button>
         <button class="hub-tab-btn" data-hub-tab="vip">🎨 Kits, VIP &amp; Conta</button>
         <button class="hub-tab-btn" data-hub-tab="goals">🎬 Golos</button>
-        <button class="hub-tab-btn" data-hub-tab="mod">🛡️ Moderação</button>
+        <button class="hub-tab-btn hidden" data-hub-tab="mod">🛡️ Moderação</button>
       </nav>
 
       <div class="hub-body">
@@ -285,30 +285,44 @@
         <div id="hub-tab-mod" class="hub-pane">
           <div class="hub-two-col">
             <div class="hub-card">
-              <div class="hub-card-hdr">🛡️ Ações de Moderação (Admin / Master)</div>
-              <div class="preset-row" style="margin-bottom:10px;">
-                <button class="btn btn-secondary hub-cmd-btn" data-cmd="!reports">📢 !reports</button>
-                <button class="btn btn-secondary hub-cmd-btn" data-cmd="!reporthistory">📜 !reporthistory</button>
-                <button class="btn btn-secondary hub-cmd-btn" data-cmd="!banlist">⛔ !banlist</button>
-                <button class="btn btn-secondary hub-cmd-btn" data-cmd="!mutelist">🔇 !mutelist</button>
-                <button class="btn btn-secondary hub-cmd-btn" data-cmd="!afks">💤 !afks</button>
+              <div class="mod-header-bar">
+                <div class="hub-card-hdr" id="hub-mod-panel-title" style="margin:0;">🛡️ Centro de Moderação</div>
+                <span id="hub-mod-role-badge" class="mod-role-badge is-helper">🛡️ HELPER</span>
               </div>
-              <div class="bet-row" style="margin-bottom:8px;">
-                <input id="hub-mod-target" class="hub-input" type="text" placeholder="Nick ou ID do jogador" />
-                <button id="btn-hub-mod-unban" class="btn btn-secondary">Unban</button>
-                <button id="btn-hub-mod-unmute" class="btn btn-secondary">Unmute</button>
+
+              <div class="mod-roster-wrap">
+                <div class="mod-roster-top">
+                  <span id="hub-mod-roster-hdr" class="mod-roster-lbl">🟢 Na sala (clique para selecionar alvo)</span>
+                </div>
+                <div id="hub-mod-roster" class="mod-roster-bar"></div>
               </div>
-              <div class="bet-row">
-                <input id="hub-mod-val" class="hub-input" type="number" placeholder="Valor / Dias" value="30" />
-                <button id="btn-hub-mod-vip" class="btn btn-primary">💎 !setvip</button>
-                <button id="btn-hub-mod-elo" class="btn btn-secondary">⚡ !giveelo</button>
-                <button id="btn-hub-mod-coins" class="btn btn-secondary">🪙 !givemoedas</button>
+
+              <div class="mod-inputs-box">
+                <div class="mod-input-row">
+                  <input id="hub-mod-target" class="hub-input" type="text" placeholder="Nick, #ID (ex: #12) ou 'all'" />
+                  <button id="btn-hub-mod-clear-target" type="button" class="btn btn-secondary mod-mini-btn" title="Limpar alvo">✕</button>
+                </div>
+                <div class="mod-input-row">
+                  <input id="hub-mod-val" class="hub-input" type="text" placeholder="Valor / Dias / Minutos / Motivo" />
+                  <div class="mod-val-presets">
+                    <button type="button" class="mod-val-chip" data-mod-val="5">5</button>
+                    <button type="button" class="mod-val-chip" data-mod-val="15">15</button>
+                    <button type="button" class="mod-val-chip" data-mod-val="30">30</button>
+                    <button type="button" class="mod-val-chip" data-mod-val="100">100</button>
+                    <button type="button" class="mod-val-chip" data-mod-val="500">500</button>
+                  </div>
+                </div>
               </div>
+
+              <div id="hub-mod-actions" class="mod-actions-scroll"></div>
             </div>
 
             <div class="hub-card">
-              <div class="hub-card-hdr">📋 Registo Atual da Sala</div>
-              <div id="hub-mod-content" class="hub-scroll" style="max-height: 420px;"></div>
+              <div class="mod-right-hdr">
+                <div class="hub-card-hdr" id="hub-mod-records-title" style="margin:0;">📋 Registo Atual da Sala</div>
+                <div id="hub-mod-subtabs" class="mod-subtabs"></div>
+              </div>
+              <div id="hub-mod-content" class="hub-scroll" style="max-height: 510px;"></div>
             </div>
           </div>
         </div>
