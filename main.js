@@ -30,6 +30,7 @@ const DEFAULT_CONFIG = {
   showMiniHud: true,
   discordRpcEnabled: true,
   alertsEnabled: true,
+  autoUpdateEnabled: true,
   discordClientId: "",
   chatWidth: 800,
   chatHeight: 150,
@@ -911,6 +912,17 @@ ipcMain.handle("update-config", (_evt, patch) => {
       } catch (e) { /* ignore */ }
     }
   }
+  if (Object.prototype.hasOwnProperty.call(cleanPatch, "autoUpdateEnabled") && autoUpdaterReady && autoUpdater) {
+    const autoOn = currentConfig.autoUpdateEnabled !== false;
+    autoUpdater.autoDownload = autoOn;
+    autoUpdater.autoInstallOnAppQuit = autoOn;
+    if (autoOn && updateState.status === "available" && updateState.mode !== "portable") {
+      try {
+        emitUpdateState({ status: "downloading", progress: 0, error: "" });
+        autoUpdater.downloadUpdate().catch(() => {});
+      } catch (e) { /* ignore */ }
+    }
+  }
   if (!previewOnly && !Object.prototype.hasOwnProperty.call(cleanPatch, "sidebarOpen") && gameView && !hubOpen && !langPickerOpen) {
     setTimeout(() => {
       try {
@@ -1214,6 +1226,7 @@ const GITHUB_UPDATE_REPO = "Crisar004/futsaltuga-launcher";
 let updateState = { status: "idle", version: "", progress: 0, mode: "nsis", releaseUrl: "", error: "" };
 let manualUpdateCheck = false;
 let autoUpdaterReady = false;
+let userInitiatedUpdateDownload = false;
 
 function emitUpdateState(patch) {
   updateState = Object.assign({}, updateState, patch || {});
@@ -1272,12 +1285,15 @@ function fetchGitHubLatestRelease() {
 function setupAutoUpdater() {
   if (autoUpdaterReady || !autoUpdater || !app.isPackaged || process.env.PORTABLE_EXECUTABLE_FILE) return;
   autoUpdaterReady = true;
-  autoUpdater.autoDownload = false;
-  autoUpdater.autoInstallOnAppQuit = false;
+  const autoOn = currentConfig.autoUpdateEnabled !== false;
+  autoUpdater.autoDownload = autoOn;
+  autoUpdater.autoInstallOnAppQuit = autoOn;
   autoUpdater.on("update-available", (info) => {
+    const ver = String(info && info.version ? info.version : "");
+    const willAutoDl = currentConfig.autoUpdateEnabled !== false;
     emitUpdateState({
-      status: "available",
-      version: String(info && info.version ? info.version : ""),
+      status: willAutoDl ? "downloading" : "available",
+      version: ver,
       progress: 0,
       mode: "nsis",
       releaseUrl: "",
@@ -1285,7 +1301,8 @@ function setupAutoUpdater() {
     });
   });
   autoUpdater.on("update-not-available", () => {
-    if (updateState.status !== "available" && updateState.status !== "downloading") {
+    userInitiatedUpdateDownload = false;
+    if (updateState.status !== "available" && updateState.status !== "downloading" && updateState.status !== "downloaded") {
       emitUpdateState({ status: "idle", version: "", progress: 0, error: "" });
     }
   });
@@ -1297,19 +1314,25 @@ function setupAutoUpdater() {
     });
   });
   autoUpdater.on("update-downloaded", (info) => {
+    const shouldRestartNow = userInitiatedUpdateDownload;
+    userInitiatedUpdateDownload = false;
     emitUpdateState({
       status: "downloaded",
       version: String((info && info.version) || updateState.version || ""),
       progress: 100,
       error: ""
     });
-    setTimeout(() => {
-      try { app.releaseSingleInstanceLock(); } catch (e) { /* ignore */ }
-      try { autoUpdater.quitAndInstall(true, true); } catch (e) { /* ignore */ }
-    }, 350);
+    if (shouldRestartNow) {
+      setTimeout(() => {
+        try { app.releaseSingleInstanceLock(); } catch (e) { /* ignore */ }
+        try { autoUpdater.quitAndInstall(true, true); } catch (e) { /* ignore */ }
+      }, 350);
+    }
   });
   autoUpdater.on("error", (err) => {
-    if (manualUpdateCheck || updateState.status === "downloading") {
+    const wasDownloading = updateState.status === "downloading";
+    userInitiatedUpdateDownload = false;
+    if (manualUpdateCheck || wasDownloading) {
       const lang = i18n.resolveLang(currentConfig && currentConfig.language);
       emitUpdateState({
         status: "error",
@@ -1371,10 +1394,12 @@ ipcMain.handle("start-app-update", async () => {
   }
   if (autoUpdater && app.isPackaged && !process.env.PORTABLE_EXECUTABLE_FILE) {
     try {
+      userInitiatedUpdateDownload = true;
       emitUpdateState({ status: "downloading", progress: 0, error: "" });
       await autoUpdater.downloadUpdate();
       return true;
     } catch (e) {
+      userInitiatedUpdateDownload = false;
       const lang = i18n.resolveLang(currentConfig && currentConfig.language);
       emitUpdateState({ status: "error", error: i18n.tx(lang, "Erro ao transferir atualização", "Error al descargar la actualización") });
       return false;

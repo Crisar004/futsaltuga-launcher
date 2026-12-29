@@ -16,6 +16,7 @@
   const chkShowMiniHud = document.getElementById("chk-show-minihud");
   const chkDiscordRpc = document.getElementById("chk-discord-rpc");
   const chkAlerts = document.getElementById("chk-alerts");
+  const chkAutoUpdate = document.getElementById("chk-auto-update");
   const quickBetCoins = document.getElementById("quick-bet-coins");
   const quickShopCoins = document.getElementById("quick-shop-coins");
   const rangeChatWidth = document.getElementById("range-chat-width");
@@ -317,6 +318,7 @@
   if (chkShowMiniHud) chkShowMiniHud.checked = config.showMiniHud !== false;
   if (chkDiscordRpc) chkDiscordRpc.checked = config.discordRpcEnabled !== false;
   if (chkAlerts) chkAlerts.checked = config.alertsEnabled !== false;
+  if (chkAutoUpdate) chkAutoUpdate.checked = config.autoUpdateEnabled !== false;
   const cwInit = Number(config.chatWidth) || 800;
   const chInit = Number(config.chatHeight) || 150;
   rangeChatWidth.value = String(cwInit);
@@ -449,6 +451,15 @@
     chkAlerts.addEventListener("change", async () => {
       config = await api.updateConfig({ alertsEnabled: chkAlerts.checked });
       showToast(chkAlerts.checked ? tr("Alertas ativos", "Alertas activadas") : tr("Alertas desligados", "Alertas desactivadas"));
+    });
+  }
+
+  if (chkAutoUpdate) {
+    chkAutoUpdate.addEventListener("change", async () => {
+      config = await api.updateConfig({ autoUpdateEnabled: chkAutoUpdate.checked });
+      showToast(chkAutoUpdate.checked
+        ? tr("Atualizações automáticas ativas", "Actualizaciones automáticas activadas")
+        : tr("Atualizações manuais", "Actualizaciones manuales"));
     });
   }
 

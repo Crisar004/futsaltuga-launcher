@@ -730,6 +730,66 @@
     }
   })();
 
+  const mutedNoticeAudioBuffers = typeof WeakSet === "function" ? new WeakSet() : null;
+  const HAXBALL_NOTICE_WAV_SIZES = new Set([70652, 70636]); // sounds/join.wav, sounds/leave.wav
+
+  function isSystemNoticeWavBuffer(audioData) {
+    try {
+      let bytes = null;
+      if (audioData instanceof ArrayBuffer) {
+        bytes = new Uint8Array(audioData);
+      } else if (ArrayBuffer.isView(audioData)) {
+        bytes = new Uint8Array(audioData.buffer, audioData.byteOffset, audioData.byteLength);
+      }
+      if (!bytes || !HAXBALL_NOTICE_WAV_SIZES.has(bytes.byteLength) || bytes.byteLength < 12) return false;
+      return bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
+        bytes[8] === 0x57 && bytes[9] === 0x41 && bytes[10] === 0x56 && bytes[11] === 0x45;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  (function installSystemNoticeAudioFilter() {
+    if (!mutedNoticeAudioBuffers || window.__futsalSysAudioPatched) return;
+    window.__futsalSysAudioPatched = true;
+    const AudioCtxProto = (typeof BaseAudioContext === "function" && BaseAudioContext.prototype) ||
+      (typeof AudioContext === "function" && AudioContext.prototype) || null;
+    if (AudioCtxProto && typeof AudioCtxProto.decodeAudioData === "function") {
+      const origDecode = AudioCtxProto.decodeAudioData;
+      AudioCtxProto.decodeAudioData = function (audioData, onSuccess, onError) {
+        const isNoticeWav = isSystemNoticeWavBuffer(audioData);
+        if (!isNoticeWav) {
+          return origDecode.apply(this, arguments);
+        }
+        const wrappedSuccess = typeof onSuccess === "function"
+          ? function (decodedBuf) {
+              if (decodedBuf) mutedNoticeAudioBuffers.add(decodedBuf);
+              return onSuccess.call(this, decodedBuf);
+            }
+          : undefined;
+        const ret = wrappedSuccess
+          ? origDecode.call(this, audioData, wrappedSuccess, onError)
+          : origDecode.call(this, audioData);
+        if (ret && typeof ret.then === "function") {
+          return ret.then((decodedBuf) => {
+            if (decodedBuf) mutedNoticeAudioBuffers.add(decodedBuf);
+            return decodedBuf;
+          });
+        }
+        return ret;
+      };
+    }
+    if (typeof AudioBufferSourceNode === "function" && AudioBufferSourceNode.prototype && typeof AudioBufferSourceNode.prototype.start === "function") {
+      const origStart = AudioBufferSourceNode.prototype.start;
+      AudioBufferSourceNode.prototype.start = function () {
+        if (hideSystemMsgsEnabled && this && this.buffer && mutedNoticeAudioBuffers.has(this.buffer)) {
+          return;
+        }
+        return origStart.apply(this, arguments);
+      };
+    }
+  })();
+
   let showClockEnabled = (function () {
     try {
       const arg = (process && Array.isArray(process.argv) ? process.argv : []).find((a) =>
@@ -2485,6 +2545,9 @@
     document.querySelectorAll("iframe").forEach((fr) => {
       try {
         if (fr.contentDocument) applyHideSystemMsgsToDoc(fr.contentDocument);
+        if (fr.contentWindow && fr.contentWindow !== window && typeof fr.contentWindow.__futsalSetHideSystemMsgs === "function") {
+          fr.contentWindow.__futsalSetHideSystemMsgs(hideSystemMsgsEnabled);
+        }
       } catch (e) { /* ignore */ }
     });
   };

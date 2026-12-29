@@ -132,6 +132,7 @@
     "📊 Mini-HUD em campo (Rating)": "📊 Mini-HUD en campo (Rating)",
     "Mostrar estado no Discord": "Mostrar estado en Discord",
     "🔔 Alertas (campo / 3v3)": "🔔 Alertas (campo / 3v3)",
+    "⬆️ Atualizar automaticamente": "⬆️ Actualizar automáticamente",
     "Largura do Chat": "Ancho del Chat",
     "Altura do Chat": "Alto del Chat",
     "Repor tamanho padrão (800×150)": "Restablecer tamaño (800×150)",
