@@ -74,13 +74,19 @@
       font-size: 13px !important;
       margin-bottom: 12px !important;
     }
+    .connecting-view button,
+    .disconnected-view button,
+    .choose-nickname-view button,
     .connecting-view .dialog button,
     .disconnected-view .dialog button,
     .choose-nickname-view .dialog button,
     .simple-dialog-view .dialog button,
     .room-password-view .dialog button,
     .create-room-view .dialog button {
-      background: linear-gradient(180deg, #172130 0%, #111926 100%) !important;
+      -webkit-appearance: none !important;
+      appearance: none !important;
+      background-color: #151e2b !important;
+      background-image: linear-gradient(180deg, #172130 0%, #111926 100%) !important;
       border: 1px solid #28364a !important;
       border-radius: 8px !important;
       color: #e6edf3 !important;
@@ -97,10 +103,23 @@
       width: 100% !important;
     }
     .choose-nickname-view button[data-hook="ok"] {
-      background: linear-gradient(135deg, #238636, #16a34a) !important;
+      background-color: #1e7e34 !important;
+      background-image: linear-gradient(135deg, #238636, #16a34a) !important;
       border: 1px solid rgba(74, 222, 128, 0.45) !important;
       color: #ffffff !important;
       font-weight: 700 !important;
+    }
+    .dialog .label-input {
+      background-color: #141c27 !important;
+      border: 1px solid #28364a !important;
+      border-radius: 8px !important;
+      padding: 4px 5px 4px 10px !important;
+      align-items: center !important;
+    }
+    .dialog .label-input label {
+      color: #9aa5b4 !important;
+      font-size: 12.5px !important;
+      font-weight: 600 !important;
     }
     .choose-nickname-view .dialog input:not([type="range"]),
     .simple-dialog-view .dialog input:not([type="range"]),
@@ -1985,15 +2004,22 @@
         .settings-view button,
         .dialog button,
         .dialog .file-btn label,
+        .connecting-view button,
+        .disconnected-view button,
+        .choose-nickname-view button,
         .game-view > .buttons button,
         .chatbox-view-contents > .input button,
         .replay-controls-view button {
+          -webkit-appearance: none !important;
+          appearance: none !important;
           border-radius: 8px !important;
           font-family: "Segoe UI", system-ui, -apple-system, sans-serif !important;
           font-weight: 600 !important;
           transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease, filter 0.14s ease, transform 0.06s ease, box-shadow 0.14s ease !important;
         }
         .dialog:not(.futsal-no) button:not(:where(.futsal-hero-join-btn, .futsal-roster-btn, .futsal-lobby-toggle-rooms-btn, .futsal-lobby-profiles-btn, .futsal-esc-afk-btn, .futsal-esc-pick-sbtn, [data-hook="ok"], [data-hook="start-btn"], [data-hook="stop-btn"])),
+        .connecting-view button,
+        .disconnected-view button,
         .dialog .file-btn label,
         .settings-view .tabs button:not(.selected),
         .game-view > .buttons button,
@@ -2001,12 +2027,15 @@
         .replay-controls-view button,
         .room-view > .container button:not(:where([data-hook="start-btn"], [data-hook="stop-btn"], [data-hook="join-btn"], .futsal-esc-afk-btn, .futsal-esc-pick-sbtn)),
         .room-view .teams .player-list-view:not(.futsal-team-red):not(.futsal-team-blue) button {
-          background: linear-gradient(180deg, #172130 0%, #111926 100%) !important;
+          background-color: #151e2b !important;
+          background-image: linear-gradient(180deg, #172130 0%, #111926 100%) !important;
           border: 1px solid #28364a !important;
           color: #e6edf3 !important;
           box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 2px 6px rgba(0, 0, 0, 0.25) !important;
         }
         .dialog:not(.futsal-no) button:not(:where(.futsal-hero-join-btn, .futsal-roster-btn, .futsal-lobby-toggle-rooms-btn, .futsal-lobby-profiles-btn, .futsal-esc-afk-btn, .futsal-esc-pick-sbtn, [data-hook="ok"], [data-hook="start-btn"], [data-hook="stop-btn"])):hover:not(:disabled),
+        .connecting-view button:hover:not(:disabled),
+        .disconnected-view button:hover:not(:disabled),
         .dialog .file-btn label:hover,
         .settings-view .tabs button:not(.selected):hover,
         .game-view > .buttons button:hover:not(:disabled),
@@ -2014,7 +2043,8 @@
         .replay-controls-view button:hover:not(:disabled),
         .room-view > .container button:not(:where([data-hook="start-btn"], [data-hook="stop-btn"], [data-hook="join-btn"], .futsal-esc-afk-btn, .futsal-esc-pick-sbtn)):hover:not(:disabled),
         .room-view .teams .player-list-view:not(.futsal-team-red):not(.futsal-team-blue) button:hover:not(:disabled) {
-          background: linear-gradient(180deg, #1f2d42 0%, #172335 100%) !important;
+          background-color: #1b283b !important;
+          background-image: linear-gradient(180deg, #1f2d42 0%, #172335 100%) !important;
           border-color: #38bdf8 !important;
           color: #ffffff !important;
         }
@@ -2028,7 +2058,8 @@
         }
         .choose-nickname-view button[data-hook="ok"],
         .room-view button[data-hook="start-btn"] {
-          background: linear-gradient(135deg, #238636, #16a34a) !important;
+          background-color: #1e7e34 !important;
+          background-image: linear-gradient(135deg, #238636, #16a34a) !important;
           border: 1px solid rgba(74, 222, 128, 0.45) !important;
           color: #ffffff !important;
           font-weight: 700 !important;
@@ -2038,7 +2069,8 @@
           filter: brightness(1.1) !important;
         }
         .room-view button[data-hook="stop-btn"] {
-          background: linear-gradient(135deg, #dc2626, #b91c1c) !important;
+          background-color: #c13535 !important;
+          background-image: linear-gradient(135deg, #dc2626, #b91c1c) !important;
           border: 1px solid rgba(248, 113, 113, 0.45) !important;
           color: #ffffff !important;
         }
@@ -2281,27 +2313,32 @@
           background: radial-gradient(circle at top left, rgba(35, 134, 54, 0.16), transparent 60%), #0b1018 !important;
           border: 1px solid #223044 !important;
           border-radius: 10px !important;
-          padding: 14px 16px !important;
+          padding: 13px 16px !important;
           display: flex !important;
           flex-direction: column !important;
-          justify-content: space-between !important;
-          gap: 12px !important;
+          justify-content: center !important;
+          gap: 10px !important;
         }
         .futsal-hero-top {
           display: flex !important;
+          flex-direction: column !important;
           align-items: center !important;
-          justify-content: space-between !important;
-          gap: 10px !important;
-          flex-wrap: wrap !important;
+          justify-content: center !important;
+          gap: 7px !important;
+          margin-top: 0 !important;
+          margin-bottom: 5px !important;
+          text-align: center !important;
         }
         .futsal-hero-title {
           font-size: 14px !important;
           font-weight: 800 !important;
           color: #f0f6fc !important;
+          max-width: 100% !important;
           min-width: 0 !important;
           overflow: hidden !important;
           text-overflow: ellipsis !important;
           white-space: nowrap !important;
+          text-align: center !important;
         }
         .futsal-hero-badge {
           font-size: 11px !important;
@@ -2324,7 +2361,9 @@
         .futsal-hero-badges {
           display: flex !important;
           align-items: center !important;
-          gap: 6px !important;
+          justify-content: center !important;
+          flex-wrap: wrap !important;
+          gap: 8px !important;
           flex-shrink: 0 !important;
         }
         .futsal-roster-wrap {
