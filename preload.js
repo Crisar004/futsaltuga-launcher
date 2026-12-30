@@ -40,5 +40,6 @@ contextBridge.exposeInMainWorld("futsalLauncher", {
   onPerfLiveStats: (cb) => ipcRenderer.on("perf-live-stats", (_evt, st) => cb(st)),
   onSidebarToggled: (cb) => ipcRenderer.on("sidebar-toggled", (_evt, open) => cb(open)),
   onHubToggled: (cb) => ipcRenderer.on("hub-toggled", (_evt, open) => cb(open)),
+  onExitHtmlFullscreen: (cb) => ipcRenderer.on("exit-html-fullscreen", () => cb()),
   onChatHeightSynced: (cb) => ipcRenderer.on("chat-height-synced", (_evt, h) => cb(h))
 });

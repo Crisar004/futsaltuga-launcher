@@ -54,6 +54,84 @@
   const btnProfileDeleteCancel = document.getElementById("btn-profile-delete-cancel");
   const btnProfilesApply = document.getElementById("btn-profiles-apply");
   const btnProfilesCloseFooter = document.getElementById("btn-profiles-close-footer");
+  const btnBoxOdds = document.getElementById("btn-box-odds");
+  const boxOddsModalOverlay = document.getElementById("box-odds-modal-overlay");
+  const boxOddsModalTitle = document.getElementById("box-odds-modal-title");
+  const boxOddsWinBadge = document.getElementById("box-odds-win-badge");
+  const btnCloseBoxOddsModal = document.getElementById("btn-close-box-odds-modal");
+  const boxOddsModalList = document.getElementById("box-odds-modal-list");
+  const boxOddsModalNote = document.getElementById("box-odds-modal-note");
+  const btnBoxOddsCloseFooter = document.getElementById("btn-box-odds-close-footer");
+  const hubGoalStage = document.getElementById("hub-goal-stage");
+  const hubGoalPlayerWrap = document.getElementById("hub-goal-player-wrap");
+  const btnGoalFullscreen = document.getElementById("btn-goal-fullscreen");
+
+  const MYSTERY_BOX_ODDS = [
+    {
+      pct: 1,
+      color: "#e879f9",
+      ptName: "💎 VIP 7 dias",
+      esName: "💎 VIP 7 días",
+      ptSub: "Raro · Para admin/master converte em 3500🪙",
+      esSub: "Raro · Para admin/master se convierte en 3500🪙"
+    },
+    {
+      pct: 2,
+      color: "#c084fc",
+      ptName: "💎 VIP 3 dias",
+      esName: "💎 VIP 3 días",
+      ptSub: "Raro · Para admin/master converte em 2500🪙",
+      esSub: "Raro · Para admin/master se convierte en 2500🪙"
+    },
+    {
+      pct: 3,
+      color: "#fbbf24",
+      ptName: "💰 Jackpot 5000–7000 🪙",
+      esName: "💰 Jackpot 5000–7000 🪙",
+      ptSub: "Valores aleatórios de 100 em 100",
+      esSub: "Valores aleatorios en múltiplos de 100"
+    },
+    {
+      pct: 12,
+      color: "#22d3ee",
+      ptName: "⚡ Boost ELO ×1.5 (1h)",
+      esName: "⚡ Boost ELO ×1.5 (1h)",
+      ptSub: "+50% ELO nas vitórias e bónus MVP",
+      esSub: "+50% ELO en victorias y bonus MVP"
+    },
+    {
+      pct: 12,
+      color: "#60a5fa",
+      ptName: "🎨 Avatar Custom (7 dias)",
+      esName: "🎨 Avatar Custom (7 días)",
+      ptSub: "Permite usar !avatar personalizado durante 7 dias",
+      esSub: "Permite usar !avatar personalizado durante 7 días"
+    },
+    {
+      pct: 20,
+      color: "#4ade80",
+      ptName: "✂️ 1× !cut",
+      esName: "✂️ 1× !cut",
+      ptSub: "Adiciona +1 crédito para cortar fila em segurança",
+      esSub: "Añade +1 crédito para colarse en la fila sin riesgo"
+    },
+    {
+      pct: 25,
+      color: "#fcd34d",
+      ptName: "🪙 1200–2200 🪙",
+      esName: "🪙 1200–2200 🪙",
+      ptSub: "Valores aleatórios de 100 em 100",
+      esSub: "Valores aleatorios en múltiplos de 100"
+    },
+    {
+      pct: 25,
+      color: "#f87171",
+      ptName: "💨 Caixa Vazia",
+      esName: "💨 Caja Vacía",
+      ptSub: "Sem prémio desta vez",
+      esSub: "Sin premio esta vez"
+    }
+  ];
 
   // Quick bet (Sidebar)
   const activePerksCmdGrid = document.getElementById("active-perks-cmd-grid");
@@ -162,6 +240,8 @@
     if (i18n) i18n.applyDomLanguage(document, active);
     if (cfgLanguageSelect) cfgLanguageSelect.value = active;
     if (typeof renderProfilesUi === "function") renderProfilesUi();
+    if (typeof renderBoxOddsModal === "function") renderBoxOddsModal();
+    if (typeof updateGoalFullscreenBtn === "function") updateGoalFullscreenBtn();
     lastMvpSelectKey = "";
     lastActivePerksKey = "";
     lastVipSubMatesKey = "";
@@ -760,8 +840,84 @@
     });
   }
   window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && isGoalFullscreenActive()) {
+      e.preventDefault();
+      e.stopPropagation();
+      exitGoalFullscreen();
+      return;
+    }
+    if (e.key === "Escape" && boxOddsModalOpenUi) {
+      e.preventDefault();
+      e.stopPropagation();
+      closeBoxOddsModal();
+      return;
+    }
     if (e.key === "Escape" && profilesModalOpenUi) closeProfilesModal();
   });
+
+  // =========================================================
+  // MODAL PROBABILIDADES CAIXA MISTÉRIO
+  // =========================================================
+  let boxOddsModalOpenUi = false;
+  function renderBoxOddsModal() {
+    if (!boxOddsModalList) return;
+    if (boxOddsModalTitle) {
+      boxOddsModalTitle.textContent = tr("🎁 Probabilidades da Caixa", "🎁 Probabilidades de la Caja");
+    }
+    if (boxOddsWinBadge) {
+      boxOddsWinBadge.textContent = tr("75% prémio", "75% premio");
+    }
+    const maxPct = Math.max(25, ...MYSTERY_BOX_ODDS.map((x) => Number(x.pct) || 0));
+    boxOddsModalList.innerHTML = MYSTERY_BOX_ODDS.map((item) => {
+      const w = Math.max(4, Math.min(100, Math.round((item.pct / maxPct) * 100)));
+      return (
+        '<div class="box-odds-row" style="--tier-color:' + item.color + ';">' +
+          '<div class="box-odds-info">' +
+            '<span class="box-odds-name">' + escHtml(tr(item.ptName, item.esName)) + '</span>' +
+            '<span class="box-odds-sub">' + escHtml(tr(item.ptSub, item.esSub)) + '</span>' +
+          '</div>' +
+          '<div class="box-odds-pct-wrap">' +
+            '<div class="box-odds-bar-track"><div class="box-odds-bar-fill" style="width:' + w + '%;"></div></div>' +
+            '<span class="box-odds-pct">' + item.pct + '%</span>' +
+          '</div>' +
+        '</div>'
+      );
+    }).join("");
+    if (boxOddsModalNote) {
+      boxOddsModalNote.textContent = tr(
+        "💡 Custo: 2000 🪙 (!caixa) · Ao fazer 15 jogos 3v3 na semana pelo Launcher ganhas 1 caixa grátis!",
+        "💡 Coste: 2000 🪙 (!caixa) · ¡Al jugar 15 partidos 3v3 en la semana desde el Launcher ganas 1 caja gratis!"
+      );
+    }
+    if (btnBoxOddsCloseFooter) {
+      btnBoxOddsCloseFooter.textContent = tr("Fechar", "Cerrar");
+    }
+  }
+  function openBoxOddsModal() {
+    if (!boxOddsModalOverlay) return;
+    boxOddsModalOpenUi = true;
+    renderBoxOddsModal();
+    boxOddsModalOverlay.classList.remove("hidden");
+  }
+  function closeBoxOddsModal() {
+    boxOddsModalOpenUi = false;
+    if (boxOddsModalOverlay) boxOddsModalOverlay.classList.add("hidden");
+  }
+  if (btnBoxOdds) {
+    btnBoxOdds.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      openBoxOddsModal();
+    });
+  }
+  if (btnCloseBoxOddsModal) btnCloseBoxOddsModal.addEventListener("click", closeBoxOddsModal);
+  if (btnBoxOddsCloseFooter) btnBoxOddsCloseFooter.addEventListener("click", closeBoxOddsModal);
+  if (boxOddsModalOverlay) {
+    boxOddsModalOverlay.addEventListener("click", (e) => {
+      if (e.target === boxOddsModalOverlay) closeBoxOddsModal();
+    });
+  }
+  renderBoxOddsModal();
   if (api.onProfilesModalClosed) {
     api.onProfilesModalClosed(() => {
       profilesModalOpenUi = false;
@@ -1193,6 +1349,8 @@
       hubOverlay.classList.remove("hidden");
       await loadHubDataForCurrentTab(true);
     } else {
+      exitGoalFullscreen();
+      closeBoxOddsModal();
       pauseGoalVideoPlayer();
       hubOverlay.classList.add("hidden");
     }
@@ -1208,6 +1366,8 @@
       hubOverlay.classList.remove("hidden");
       loadHubDataForCurrentTab(true);
     } else {
+      exitGoalFullscreen();
+      closeBoxOddsModal();
       pauseGoalVideoPlayer();
       hubOverlay.classList.add("hidden");
     }
@@ -1221,6 +1381,7 @@
       }
     }
     if (activeHubTab === "goals" && tabName !== "goals") {
+      exitGoalFullscreen();
       pauseGoalVideoPlayer();
     }
     activeHubTab = tabName;
@@ -3038,9 +3199,76 @@
     if (!activeReplayRenderer || !hubGoalCanvas) return;
     const rectW = hubGoalCanvas.getBoundingClientRect().width || hubGoalCanvas.clientWidth || 0;
     if (rectW > 80) {
-      activeReplayRenderer.zoomCoeff = Math.min(1.0, Math.max(0.32, Number((rectW / 1280).toFixed(3))));
+      activeReplayRenderer.zoomCoeff = Math.min(1.5, Math.max(0.32, Number((rectW / 1280).toFixed(3))));
     }
   }
+
+  function isGoalFullscreenActive() {
+    if (!hubGoalStage) return false;
+    return document.fullscreenElement === hubGoalStage || hubGoalStage.classList.contains("is-fs-fallback");
+  }
+
+  function updateGoalFullscreenBtn() {
+    if (!btnGoalFullscreen) return;
+    const active = isGoalFullscreenActive();
+    btnGoalFullscreen.classList.toggle("is-fs-active", active);
+    btnGoalFullscreen.setAttribute("aria-pressed", active ? "true" : "false");
+    btnGoalFullscreen.title = active
+      ? tr("Sair do ecrã inteiro (Esc)", "Salir de pantalla completa (Esc)")
+      : tr("Ecrã inteiro (duplo clique)", "Pantalla completa (doble clic)");
+  }
+
+  function scheduleGoalFullscreenSync() {
+    updateGoalFullscreenBtn();
+    window.requestAnimationFrame(() => syncGoalReplayZoom());
+    setTimeout(() => syncGoalReplayZoom(), 90);
+  }
+
+  async function enterGoalFullscreen() {
+    if (!hubGoalStage) return;
+    if (typeof hubGoalStage.requestFullscreen === "function") {
+      try {
+        await hubGoalStage.requestFullscreen();
+        scheduleGoalFullscreenSync();
+        return;
+      } catch (eFs) { /* fallthrough to CSS fallback */ }
+    }
+    hubGoalStage.classList.add("is-fs-fallback");
+    scheduleGoalFullscreenSync();
+  }
+
+  function exitGoalFullscreen() {
+    if (hubGoalStage) hubGoalStage.classList.remove("is-fs-fallback");
+    if (document.fullscreenElement) {
+      try {
+        const p = document.exitFullscreen();
+        if (p && typeof p.catch === "function") p.catch(() => {});
+      } catch (eExitFs) { /* ignore */ }
+    }
+    scheduleGoalFullscreenSync();
+  }
+
+  function toggleGoalFullscreen() {
+    if (isGoalFullscreenActive()) exitGoalFullscreen();
+    else enterGoalFullscreen();
+  }
+
+  if (btnGoalFullscreen) {
+    btnGoalFullscreen.addEventListener("click", () => toggleGoalFullscreen());
+  }
+  if (hubGoalPlayerWrap) {
+    hubGoalPlayerWrap.addEventListener("dblclick", () => {
+      const hasCanvas = hubGoalCanvas && !hubGoalCanvas.classList.contains("hidden");
+      const hasVideo = hubGoalPlayer && !hubGoalPlayer.classList.contains("hidden");
+      if (!hasCanvas && !hasVideo) return;
+      toggleGoalFullscreen();
+    });
+  }
+  document.addEventListener("fullscreenchange", scheduleGoalFullscreenSync);
+  if (api.onExitHtmlFullscreen) {
+    api.onExitHtmlFullscreen(() => exitGoalFullscreen());
+  }
+  updateGoalFullscreenBtn();
 
   function makeSolidTextureCanvas(color) {
     const c = document.createElement("canvas");

@@ -1421,8 +1421,131 @@ body {
 .shop-item-top {
   display: flex;
   justify-content: space-between;
+  align-items: center;
+  gap: 8px;
   font-weight: 700;
   font-size: 12.5px;
+}
+
+.shop-item-title-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.box-odds-btn {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1px solid #38485e;
+  background: #172233;
+  color: #93c5fd;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  flex-shrink: 0;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
+}
+
+.box-odds-btn:hover {
+  background: #22344d;
+  border-color: #60a5fa;
+  color: #ffffff;
+  transform: scale(1.06);
+}
+
+.box-odds-modal-card {
+  width: min(500px, 100%);
+}
+
+.box-odds-modal-card .profiles-count-badge {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.box-odds-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.box-odds-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: #0d121a;
+  border: 1px solid #222c3c;
+  border-left: 3px solid var(--tier-color, #60a5fa);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+
+.box-odds-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.box-odds-name {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #f1f5f9;
+}
+
+.box-odds-sub {
+  font-size: 11px;
+  color: #8b949e;
+}
+
+.box-odds-pct-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.box-odds-bar-track {
+  width: 64px;
+  height: 6px;
+  border-radius: 999px;
+  background: #1a2332;
+  overflow: hidden;
+}
+
+.box-odds-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--tier-color, #60a5fa);
+}
+
+.box-odds-pct {
+  min-width: 44px;
+  text-align: right;
+  font-size: 12px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--tier-color, #e2e8f0);
+}
+
+.box-odds-note {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(30, 41, 59, 0.55);
+  border: 1px solid #263347;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: #cbd5e1;
 }
 
 .shop-item-top .price {
@@ -1434,6 +1557,43 @@ body {
   color: #8b949e;
   line-height: 1.35;
   flex: 1;
+}
+
+.shop-item-wide {
+  grid-column: 1 / -1;
+  border-color: rgba(56, 189, 248, 0.35);
+  background: linear-gradient(135deg, rgba(14, 24, 38, 0.96), rgba(13, 18, 26, 0.98));
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+}
+
+.shop-item-wide-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+}
+
+.shop-item-wide-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.shop-item-wide-actions .price {
+  color: #fbbf24;
+  font-weight: 800;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.shop-item-wide-actions .btn {
+  min-width: 136px;
 }
 
 .missions-list {
@@ -2208,8 +2368,44 @@ body {
   gap: 6px;
 }
 
+.goals-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.goals-stage:fullscreen,
+.goals-stage.is-fs-fallback {
+  position: fixed;
+  inset: 0;
+  z-index: 980;
+  width: 100vw;
+  height: 100vh;
+  background: #06090f;
+  padding: 12px 16px;
+  gap: 10px;
+  box-sizing: border-box;
+}
+
+.goals-stage:fullscreen .goals-video-wrap,
+.goals-stage.is-fs-fallback .goals-video-wrap {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  height: auto;
+  aspect-ratio: auto;
+  border-radius: 10px;
+}
+
+.goals-stage:fullscreen .goals-video,
+.goals-stage.is-fs-fallback .goals-video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
 .goals-canvas-bar {
-  margin-top: 8px;
+  margin-top: 0;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -2217,6 +2413,18 @@ body {
   border: 1px solid #253041;
   border-radius: 8px;
   padding: 6px 10px;
+  flex-shrink: 0;
+}
+
+.goals-fs-btn {
+  min-width: 30px;
+  font-size: 13px;
+}
+
+.goals-fs-btn.is-fs-active {
+  background: #1d4ed8;
+  border-color: #60a5fa;
+  color: #ffffff;
 }
 
 .goals-ctl-btn {
@@ -2762,6 +2970,11 @@ body {
 .quick-shop-btn.locked {
   opacity: 0.55;
   cursor: not-allowed;
+}
+
+.quick-shop-btn-wide {
+  grid-column: 1 / -1;
+  border-color: rgba(56, 189, 248, 0.38);
 }
 
 .lang-onboarding-overlay {

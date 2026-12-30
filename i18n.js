@@ -57,6 +57,9 @@
     "🛡️ Proteção Low ELO": "🛡️ Protección Low ELO",
     "Impede até 3 expulsões por low ELO.": "Evita hasta 3 expulsiones por low ELO.",
     "Comprar 3× Proteção": "Comprar 3× Protección",
+    "🧹 Limpar CLS": "🧹 Limpiar CLS",
+    "Zera o teu contador de derrotas seguidas (CLS → 0).": "Reinicia tu contador de derrotas seguidas (CLS → 0).",
+    "Limpar CLS": "Limpiar CLS",
     "✂️ Créditos !cut (5×)": "✂️ Créditos !cut (5×)",
     "5 usos do comando !cut para cortar fila em segurança.": "5 usos del comando !cut para colarse en la fila sin riesgo.",
     "Comprar 5× Cut": "Comprar 5× Cut",
@@ -123,6 +126,7 @@
     "🎁 Caixa": "🎁 Caja",
     "✂️ 5× Cut": "✂️ 5× Cut",
     "🛡️ Proteção": "🛡️ Protección",
+    "🧹 CLS": "🧹 CLS",
     "💎 VIP 30d": "💎 VIP 30d",
     "⚙️ Desempenho": "⚙️ Rendimiento",
     "Limite de FPS": "Límite de FPS",
@@ -181,11 +185,14 @@
     "Ver validade do teu VIP": "Ver validez de tu VIP",
     "Jogador disponível do banco a entrar": "Jugador disponible del banquillo para entrar",
     "Executar substituição (!s)": "Ejecutar sustitución (!s)",
+    "Ver probabilidades da Caixa Mistério": "Ver probabilidades de la Caja Misteriosa",
+    "Ecrã inteiro (duplo clique)": "Pantalla completa (doble clic)",
     "Caixa Mistério (2000 🪙)": "Caja Misteriosa (2000 🪙)",
     "Avatar Custom 30d (1000 🪙)": "Avatar Custom 30d (1000 🪙)",
     "5× Créditos !cut (2500 🪙)": "5× Créditos !cut (2500 🪙)",
     "Boost ELO 1h (3000 🪙)": "Boost ELO 1h (3000 🪙)",
     "3× Proteção Low ELO (3000 🪙)": "3× Protección Low ELO (3000 🪙)",
+    "Limpar contador CLS (1000 🪙)": "Reiniciar contador CLS (1000 🪙)",
     "VIP Mensal 30d (20000 🪙)": "VIP Mensal 30d (20000 🪙)",
     "VSync nativo do monitor (mais leve para portáteis e PCs fracos)": "VSync nativo del monitor (más ligero para portátiles y PCs lentos)",
     "Diminuir zoom": "Reducir zoom",
@@ -202,11 +209,11 @@
 
     const staticEls = doc.querySelectorAll(
       "h1, h3, button, option, p, label > span, .fps-header-row > span:first-child, " +
-      ".zoom-row > span:first-child, .hub-card-hdr, .hub-card-subhdr, .hub-profiles-lbl, .shop-item-top > span:first-child, " +
+      ".zoom-row > span:first-child, .hub-card-hdr, .hub-card-subhdr, .hub-profiles-lbl, .shop-item-top > span:first-child, .shop-item-title-group > span:first-child, " +
       ".vip-sub-hdr > span, .quick-shop-btn > span:first-child, .goals-video-empty > span, .hub-sub"
     );
     staticEls.forEach((el) => {
-      if (!el || el.closest("#hub-profile-content, #hub-rk-table-wrap, #hub-h2h-result, #hub-goals-list, #hub-mod-content, #hub-mod-actions, #hub-mod-roster, #hub-mod-role-badge, #hub-mod-subtabs, #hub-missions-list, #hub-kits-list, #hub-shop-wallet, #vip-sub-mates, #vip-quick-kits-row, #active-perks-cmd-grid, #lang-onboarding-overlay, #profiles-modal-overlay, #quick-app-users-list, #quick-app-users-count, .ft-suggest-menu, #hub-profile-chip")) {
+      if (!el || el.closest("#hub-profile-content, #hub-rk-table-wrap, #hub-h2h-result, #hub-goals-list, #hub-mod-content, #hub-mod-actions, #hub-mod-roster, #hub-mod-role-badge, #hub-mod-subtabs, #hub-missions-list, #hub-kits-list, #hub-shop-wallet, #vip-sub-mates, #vip-quick-kits-row, #active-perks-cmd-grid, #lang-onboarding-overlay, #profiles-modal-overlay, #box-odds-modal-overlay, #quick-app-users-list, #quick-app-users-count, .ft-suggest-menu, #hub-profile-chip")) {
         return;
       }
       const hasChildEls = el.children && el.children.length > 0;

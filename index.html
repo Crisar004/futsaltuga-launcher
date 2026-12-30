@@ -67,6 +67,25 @@
     </div>
   </div>
 
+  <!-- MODAL PROBABILIDADES CAIXA MISTÉRIO -->
+  <div id="box-odds-modal-overlay" class="profiles-modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="box-odds-modal-title">
+    <div class="profiles-modal-card box-odds-modal-card">
+      <div class="profiles-modal-hdr">
+        <div class="profiles-modal-title-wrap">
+          <h2 id="box-odds-modal-title">🎁 Probabilidades da Caixa</h2>
+          <span id="box-odds-win-badge" class="profiles-count-badge">75% prémio</span>
+        </div>
+        <button type="button" id="btn-close-box-odds-modal" class="profiles-modal-close" aria-label="Fechar">✕</button>
+      </div>
+      <div class="profiles-modal-divider"></div>
+      <div id="box-odds-modal-list" class="box-odds-list"></div>
+      <div id="box-odds-modal-note" class="box-odds-note"></div>
+      <div class="profiles-modal-footer">
+        <button type="button" id="btn-box-odds-close-footer" class="btn btn-secondary">Fechar</button>
+      </div>
+    </div>
+  </div>
+
   <main class="workspace">
     <!-- HUB FUTSALTUGA (F10) -->
     <section id="hub-overlay" class="hub-overlay hidden">
@@ -157,7 +176,13 @@
               <div class="hub-card-hdr">🛒 Loja da Sala (compra direta no chat)</div>
               <div class="shop-grid">
                 <div class="shop-item">
-                  <div class="shop-item-top"><span>🎁 Caixa Mistério</span><span class="price">2000 🪙</span></div>
+                  <div class="shop-item-top">
+                    <div class="shop-item-title-group">
+                      <span>🎁 Caixa Mistério</span>
+                      <button type="button" id="btn-box-odds" class="box-odds-btn" title="Ver probabilidades da Caixa Mistério" aria-label="Probabilidades da Caixa Mistério">?</button>
+                    </div>
+                    <span class="price">2000 🪙</span>
+                  </div>
                   <p>VIP 3d/7d, Jackpot até 7000🪙, Boost ELO, Avatar ou !cut.</p>
                   <button class="btn btn-secondary hub-cmd-btn" data-cmd="!caixa" data-price="2000">Abrir Caixa</button>
                 </div>
@@ -172,6 +197,11 @@
                   <button class="btn btn-secondary hub-cmd-btn" data-cmd="!protecaomoedas" data-price="3000">Comprar 3× Proteção</button>
                 </div>
                 <div class="shop-item">
+                  <div class="shop-item-top"><span>🧹 Limpar CLS</span><span class="price">1000 🪙</span></div>
+                  <p>Zera o teu contador de derrotas seguidas (CLS → 0).</p>
+                  <button class="btn btn-secondary hub-cmd-btn" data-cmd="!limparcls" data-price="1000">Limpar CLS</button>
+                </div>
+                <div class="shop-item">
                   <div class="shop-item-top"><span>✂️ Créditos !cut (5×)</span><span class="price">2500 🪙</span></div>
                   <p>5 usos do comando !cut para cortar fila em segurança.</p>
                   <button class="btn btn-secondary hub-cmd-btn" data-cmd="!cutmoedas" data-price="2500">Comprar 5× Cut</button>
@@ -181,10 +211,15 @@
                   <p>Permite usar !avatar personalizado durante 30 dias.</p>
                   <button class="btn btn-secondary hub-cmd-btn" data-cmd="!avatarmoedas" data-price="1000">Comprar Avatar</button>
                 </div>
-                <div class="shop-item">
-                  <div class="shop-item-top"><span>💎 VIP Mensal (30d)</span><span class="price">20000 🪙</span></div>
-                  <p>Cor no chat, kits, avatar, prioridade e bónus de prémio.</p>
-                  <button class="btn btn-secondary hub-cmd-btn" data-cmd="!vipmoedas" data-price="20000">Comprar VIP 30d</button>
+                <div class="shop-item shop-item-wide">
+                  <div class="shop-item-wide-info">
+                    <div class="shop-item-top"><span>💎 VIP Mensal (30d)</span></div>
+                    <p>Cor no chat, kits, avatar, prioridade e bónus de prémio.</p>
+                  </div>
+                  <div class="shop-item-wide-actions">
+                    <span class="price">20000 🪙</span>
+                    <button class="btn btn-secondary hub-cmd-btn" data-cmd="!vipmoedas" data-price="20000">Comprar VIP 30d</button>
+                  </div>
                 </div>
               </div>
               <div id="hub-shop-feedback" class="hub-shop-feedback hidden"></div>
@@ -292,24 +327,27 @@
                 <div id="hub-goal-now-title" class="hub-card-hdr" style="margin-bottom:0;">🎬 Seleciona um golo para ver</div>
                 <div id="hub-goal-now-score" class="goals-score-pill hidden">0 pts</div>
               </div>
-              <div id="hub-goal-player-wrap" class="goals-video-wrap">
-                <canvas id="hub-goal-canvas" class="goals-video hidden" width="960" height="540"></canvas>
-                <video id="hub-goal-player" class="goals-video hidden" controls playsinline preload="metadata"></video>
-                <div id="hub-goal-player-empty" class="goals-video-empty">
-                  <span>⚽ Escolhe um golo à direita para ver o replay instantâneo a 60fps.</span>
+              <div id="hub-goal-stage" class="goals-stage">
+                <div id="hub-goal-player-wrap" class="goals-video-wrap">
+                  <canvas id="hub-goal-canvas" class="goals-video hidden" width="960" height="540"></canvas>
+                  <video id="hub-goal-player" class="goals-video hidden" controls playsinline preload="metadata"></video>
+                  <div id="hub-goal-player-empty" class="goals-video-empty">
+                    <span>⚽ Escolhe um golo à direita para ver o replay instantâneo a 60fps.</span>
+                  </div>
                 </div>
-              </div>
-              <div id="hub-goal-controls" class="goals-canvas-bar hidden">
-                <button id="btn-goal-play" type="button" class="btn btn-secondary goals-ctl-btn" title="Play / Pause">⏸️</button>
-                <button id="btn-goal-restart" type="button" class="btn btn-secondary goals-ctl-btn" title="Reiniciar replay">⏮️</button>
-                <input id="goal-seek-range" class="goals-seek" type="range" min="0" max="1000" value="0" />
-                <span id="goal-time-label" class="goals-time-lbl">0:00 / 0:00</span>
-                <select id="goal-speed-select" class="goals-speed-sel" title="Velocidade">
-                  <option value="0.5">0.5×</option>
-                  <option value="1" selected>1×</option>
-                  <option value="1.5">1.5×</option>
-                  <option value="2">2×</option>
-                </select>
+                <div id="hub-goal-controls" class="goals-canvas-bar hidden">
+                  <button id="btn-goal-play" type="button" class="btn btn-secondary goals-ctl-btn" title="Play / Pause">⏸️</button>
+                  <button id="btn-goal-restart" type="button" class="btn btn-secondary goals-ctl-btn" title="Reiniciar replay">⏮️</button>
+                  <input id="goal-seek-range" class="goals-seek" type="range" min="0" max="1000" value="0" />
+                  <span id="goal-time-label" class="goals-time-lbl">0:00 / 0:00</span>
+                  <select id="goal-speed-select" class="goals-speed-sel" title="Velocidade">
+                    <option value="0.5">0.5×</option>
+                    <option value="1" selected>1×</option>
+                    <option value="1.5">1.5×</option>
+                    <option value="2">2×</option>
+                  </select>
+                  <button id="btn-goal-fullscreen" type="button" class="btn btn-secondary goals-ctl-btn goals-fs-btn" title="Ecrã inteiro (duplo clique)" aria-label="Ecrã inteiro">⛶</button>
+                </div>
               </div>
               <div id="hub-goal-now-meta" class="goals-now-meta"></div>
             </div>
@@ -502,7 +540,8 @@
             <button class="cmd-btn quick-shop-btn" data-cmd="!cutmoedas" data-price="2500" title="5× Créditos !cut (2500 🪙)"><span>✂️ 5× Cut</span><span class="qshop-p">2.5k</span></button>
             <button class="cmd-btn quick-shop-btn" data-cmd="!boostelomoedas" data-price="3000" title="Boost ELO 1h (3000 🪙)"><span>⚡ Boost</span><span class="qshop-p">3k</span></button>
             <button class="cmd-btn quick-shop-btn" data-cmd="!protecaomoedas" data-price="3000" title="3× Proteção Low ELO (3000 🪙)"><span>🛡️ Proteção</span><span class="qshop-p">3k</span></button>
-            <button class="cmd-btn quick-shop-btn" data-cmd="!vipmoedas" data-price="20000" title="VIP Mensal 30d (20000 🪙)"><span>💎 VIP 30d</span><span class="qshop-p">20k</span></button>
+            <button class="cmd-btn quick-shop-btn" data-cmd="!limparcls" data-price="1000" title="Limpar contador CLS (1000 🪙)"><span>🧹 CLS</span><span class="qshop-p">1k</span></button>
+            <button class="cmd-btn quick-shop-btn quick-shop-btn-wide" data-cmd="!vipmoedas" data-price="20000" title="VIP Mensal 30d (20000 🪙)"><span>💎 VIP Mensal (30d)</span><span class="qshop-p">20k</span></button>
           </div>
         </div>
 

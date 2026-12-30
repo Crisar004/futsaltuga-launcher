@@ -162,6 +162,7 @@ const bootFrameRateLimitDisabled = Number(currentConfig.fpsCap) > 0;
 let bootDisplayHz = 144;
 let lastStatusData = null;
 let hubOpen = false;
+let htmlFullscreenActive = false;
 let profilesModalOpen = false;
 let langPickerOpen = !i18n.normalizeLang(currentConfig.language);
 let cachedPlayerNick = currentConfig.lastNick || "";
@@ -566,6 +567,7 @@ function restoreActiveViewFocus() {
 
 function setHubOpenState(nextOpen) {
   hubOpen = !!nextOpen;
+  if (!hubOpen) htmlFullscreenActive = false;
   updateGameViewBounds();
   restoreActiveViewFocus();
   return hubOpen;
@@ -629,6 +631,13 @@ function handleGlobalInputShortcut(event, input) {
     setProfilesModalOpenState(false);
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send("profiles-modal-closed");
+    }
+    return true;
+  }
+  if (input.key === "Escape" && htmlFullscreenActive) {
+    event.preventDefault();
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send("exit-html-fullscreen");
     }
     return true;
   }
@@ -789,6 +798,14 @@ function createWindow() {
   mainWindow.on("unmaximize", updateGameViewBounds);
   mainWindow.on("enter-full-screen", updateGameViewBounds);
   mainWindow.on("leave-full-screen", updateGameViewBounds);
+  mainWindow.webContents.on("enter-html-full-screen", () => {
+    htmlFullscreenActive = true;
+    updateGameViewBounds();
+  });
+  mainWindow.webContents.on("leave-html-full-screen", () => {
+    htmlFullscreenActive = false;
+    updateGameViewBounds();
+  });
 
   mainWindow.on("closed", () => {
     gameView = null;
