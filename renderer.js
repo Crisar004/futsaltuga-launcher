@@ -36,6 +36,24 @@
   const updateProgressBar = document.getElementById("update-progress-bar");
   const appVersionLabel = document.getElementById("app-version-label");
   const btnCheckUpdates = document.getElementById("btn-check-updates");
+  const hubProfileChip = document.getElementById("hub-profile-chip");
+  const btnHubOpenProfiles = document.getElementById("btn-hub-open-profiles");
+  const profilesModalOverlay = document.getElementById("profiles-modal-overlay");
+  const profilesModalTitle = document.getElementById("profiles-modal-title");
+  const profilesCountBadge = document.getElementById("profiles-count-badge");
+  const btnCloseProfilesModal = document.getElementById("btn-close-profiles-modal");
+  const profilesCreateRow = document.getElementById("profiles-create-row");
+  const inputProfile2Name = document.getElementById("input-profile2-name");
+  const btnCreateProfile2 = document.getElementById("btn-create-profile2");
+  const profilesLimitPill = document.getElementById("profiles-limit-pill");
+  const profilesExplicitWarning = document.getElementById("profiles-explicit-warning");
+  const profilesModalList = document.getElementById("profiles-modal-list");
+  const profilesDeleteConfirm = document.getElementById("profiles-delete-confirm");
+  const profilesDeleteConfirmText = document.getElementById("profiles-delete-confirm-text");
+  const btnProfileDeleteGo = document.getElementById("btn-profile-delete-go");
+  const btnProfileDeleteCancel = document.getElementById("btn-profile-delete-cancel");
+  const btnProfilesApply = document.getElementById("btn-profiles-apply");
+  const btnProfilesCloseFooter = document.getElementById("btn-profiles-close-footer");
 
   // Quick bet (Sidebar)
   const activePerksCmdGrid = document.getElementById("active-perks-cmd-grid");
@@ -103,6 +121,8 @@
   let myProfileNick = "";
   let lastMyProfileFetchAt = 0;
   let myProfileFetchInFlight = null;
+  let myProfileForceQueued = false;
+  let cmdProfileRefreshTimers = [];
   let lastVipKitsKey = "";
   let h2hManuallyEdited = false;
   let lastH2hPairKey = "";
@@ -117,6 +137,10 @@
   let rkTimer = null;
   let toastTimer = null;
   let lastUpdateStateObj = null;
+  let profilesModalOpenUi = false;
+  let selectedModalProfile = null;
+  let deleteProfile2Armed = false;
+  let profileSwitchBusy = false;
   let lastMvpSelectKey = "";
   let selectedVipSubOut = "";
   let lastVipSubMatesKey = "";
@@ -137,6 +161,7 @@
     const active = i18n ? i18n.resolveLang(config && config.language) : "pt";
     if (i18n) i18n.applyDomLanguage(document, active);
     if (cfgLanguageSelect) cfgLanguageSelect.value = active;
+    if (typeof renderProfilesUi === "function") renderProfilesUi();
     lastMvpSelectKey = "";
     lastActivePerksKey = "";
     lastVipSubMatesKey = "";
@@ -248,6 +273,16 @@
     }, 4000);
   }
 
+  function scheduleCmdProfileRefresh(delays) {
+    cmdProfileRefreshTimers.forEach((t) => clearTimeout(t));
+    cmdProfileRefreshTimers = [];
+    (delays || [350, 950, 2200]).forEach((ms) => {
+      cmdProfileRefreshTimers.push(setTimeout(() => {
+        ensureMyProfileLoaded(true);
+      }, ms));
+    });
+  }
+
   async function sendCmd(cmd) {
     if (!cmd) return false;
     const blockReason = getHubCommandBlockReason(cmd);
@@ -257,11 +292,9 @@
     }
     const sent = await api.sendChatCommand(cmd);
     if (sent) {
-      const isShopCmd = /^!(caixa|boostelomoedas|protecaomoedas|cutmoedas|avatarmoedas|vipmoedas)\b/i.test(cmd);
       showToast(describeSentCmdFeedback(cmd));
       if (/^!(bet|caixa|boostelomoedas|protecaomoedas|cutmoedas|avatarmoedas|vipmoedas|limparcls|ativarvip|activatevip|vipcolor|avatar)\b/i.test(cmd)) {
-        setTimeout(() => ensureMyProfileLoaded(true), 700);
-        if (isShopCmd) setTimeout(() => ensureMyProfileLoaded(true), 1600);
+        scheduleCmdProfileRefresh([350, 950, 2200]);
       }
     } else {
       showToast(tr("Entra na sala primeiro para usar ", "¡Entra en la sala primero para usar ") + cmd.split(/\s+/)[0] + "!", true);
@@ -511,6 +544,333 @@
   });
 
   btnRelaunch.addEventListener("click", () => api.relaunchApp());
+
+  function resetClientIdentityUi() {
+    myProfileData = null;
+    myProfileNick = "";
+    if (typeof modCacheData !== "undefined") modCacheData = null;
+    const modTabBtn = document.querySelector('.hub-tab-btn[data-hub-tab="mod"]');
+    if (modTabBtn) modTabBtn.classList.add("hidden");
+    if (quickAppUsersSection) quickAppUsersSection.classList.add("hidden");
+    if (vipQuickSection) vipQuickSection.classList.add("hidden");
+    if (quickBetCoins) quickBetCoins.textContent = "🪙 —";
+    if (quickShopCoins) quickShopCoins.textContent = "🪙 —";
+    if (activeHubTab === "mod") switchHubTab("profile");
+  }
+
+  function renderProfileChipCompact() {
+    if (!hubProfileChip) return;
+    const activeProf = Number(config && config.activeProfile) === 2 && config.profile2Enabled ? 2 : 1;
+    const nicks = (config && config.profileNicks && typeof config.profileNicks === "object") ? config.profileNicks : {};
+    const curNick = String(nicks[String(activeProf)] || (config && config.lastNick) || "").trim();
+    hubProfileChip.textContent = curNick ? ("P" + activeProf + " · " + curNick) : ("Perfil " + activeProf);
+  }
+
+  function renderProfilesModal() {
+    renderProfileChipCompact();
+    if (!profilesModalOverlay) return;
+    const hasP2 = !!(config && config.profile2Enabled);
+    const activeProf = Number(config && config.activeProfile) === 2 && hasP2 ? 2 : 1;
+    const labels = (config && config.profileLabels && typeof config.profileLabels === "object") ? config.profileLabels : {};
+    const nicks = (config && config.profileNicks && typeof config.profileNicks === "object") ? config.profileNicks : {};
+    const metas = (config && config.profileMeta && typeof config.profileMeta === "object") ? config.profileMeta : {};
+
+    if (profilesModalTitle) profilesModalTitle.textContent = tr("👤 Gerir Perfis", "👤 Gestionar Perfiles");
+    if (profilesCountBadge) profilesCountBadge.textContent = (hasP2 ? "2 / 2" : "1 / 2");
+    if (inputProfile2Name) inputProfile2Name.placeholder = tr("Nome do 2.º perfil (ex: Secundário)", "Nombre del 2.º perfil (ej: Secundario)");
+    if (btnCreateProfile2) btnCreateProfile2.textContent = tr("➕ Criar Novo Perfil", "➕ Crear Nuevo Perfil");
+
+    if (profilesCreateRow) profilesCreateRow.classList.toggle("hidden", hasP2);
+    if (profilesLimitPill) {
+      profilesLimitPill.classList.toggle("hidden", !hasP2);
+      profilesLimitPill.textContent = tr("Limite máximo atingido (2 / 2 perfis)", "Límite máximo alcanzado (2 / 2 perfiles)");
+    }
+    if (profilesExplicitWarning) {
+      profilesExplicitWarning.innerHTML = tr(
+        "⚠️ <b>Máximo 2 perfis · Auth diferente por perfil:</b> Se entrares noutro perfil com o <b>mesmo nick</b> da conta principal, a sala deteta outra auth e coloca-te como <b>Visitante</b> (ELO máx. 0, sem VIP/moedas — a conta não se perde, basta voltar ao Perfil 1 ou usar <code>!recuperar</code>).",
+        "⚠️ <b>Máximo 2 perfiles · Auth diferente por perfil:</b> Si entras en otro perfil con el <b>mismo nick</b> de la cuenta principal, la sala detectará otra auth y entrarás como <b>Visitante</b> (ELO máx. 0, sin VIP/monedas — no pierdes la cuenta, basta volver al Perfil 1 o usar <code>!recuperar</code>)."
+      );
+    }
+
+    const idsToShow = hasP2 ? [1, 2] : [1];
+    const m1 = (metas["1"] && typeof metas["1"] === "object") ? metas["1"] : {};
+    const nick1 = String(m1.nick || nicks["1"] || (activeProf === 1 ? (config && config.lastNick) || "" : "")).trim();
+    if (profilesModalList) {
+      profilesModalList.innerHTML = idsToShow.map((pid) => {
+        const key = String(pid);
+        const isActive = pid === activeProf;
+        const isPendingSel = selectedModalProfile === pid && pid !== activeProf;
+        const label = String(labels[key] || (pid === 1 ? "Principal" : tr("Secundário", "Secundario"))).trim();
+        const m = (metas[key] && typeof metas[key] === "object") ? metas[key] : {};
+        const nick = String(m.nick || nicks[key] || (isActive ? (config && config.lastNick) || "" : "")).trim();
+        const extrap = String(m.extrapolation || "").trim();
+        const isVisitorSameNick = pid === 2 && !!nick1 && !!nick && nick.toLowerCase() === nick1.toLowerCase();
+        let eloHtml = '<span style="color:#64748b">&mdash;</span>';
+        if (nick) {
+          if (isVisitorSameNick) {
+            eloHtml = '<span class="profile-meta-elo">0</span> <span style="color:#fbbf24">' + tr("(Visitante — mesmo nick)", "(Visitante — mismo nick)") + '</span>';
+          } else if (typeof m.elo === "number" && isFinite(m.elo)) {
+            const rankSuffix = (typeof m.rank === "number" && m.rank > 0)
+              ? (' <span style="color:#94a3b8">(#' + Math.round(m.rank) + ')</span>')
+              : "";
+            eloHtml = '<span class="profile-meta-elo">' + Math.round(m.elo) + '</span>' + rankSuffix;
+          } else {
+            eloHtml = '<span style="color:#64748b">' + tr("Sem registo (0)", "Sin registro (0)") + '</span>';
+          }
+        }
+        const authTxt = m.authPreview
+          ? escHtml(m.authPreview)
+          : tr("Nova auth gerada ao entrar", "Nueva auth generada al entrar");
+
+        const statusBadge = isActive
+          ? ('<span class="profile-status-pill active">' + tr("Ativo", "Activo") + '</span>')
+          : (isPendingSel
+              ? ('<span class="profile-status-pill pending">' + tr("Selecionado", "Seleccionado") + '</span>')
+              : ('<span class="profile-status-pill inactive">' + tr("Inativo", "Inactivo") + '</span>'));
+
+        const selBtnLabel = isActive
+          ? tr("Em uso", "En uso")
+          : (isPendingSel ? tr("✓ Selecionado", "✓ Seleccionado") : tr("Selecionar", "Seleccionar"));
+
+        const deleteBtnHtml = pid === 2
+          ? ('<button type="button" class="btn btn-danger-soft" data-profile-delete="2">' + tr("Apagar", "Borrar") + '</button>')
+          : "";
+
+        return (
+          '<div class="profile-modal-item ' + (isActive ? "is-active" : (isPendingSel ? "is-selected" : "")) + '">' +
+            '<div class="profile-modal-item-hdr">' +
+              '<span class="profile-modal-item-name">Perfil ' + pid + ' · ' + escHtml(label) + '</span>' +
+              statusBadge +
+            '</div>' +
+            '<div class="profile-meta-lines">' +
+              '<div><b>Nickname:</b> ' + (nick ? escHtml(nick) : '<span style="color:#64748b">' + tr("(sem nick)", "(sin nick)") + '</span>') + '</div>' +
+              '<div><b>ELO:</b> ' + eloHtml + '</div>' +
+              '<div><b>Extrapolation:</b> ' + (extrap ? escHtml(extrap) : tr("Padrão", "Por defecto")) + '</div>' +
+              '<div><b>Auth:</b> <span class="profile-meta-auth">' + authTxt + '</span></div>' +
+            '</div>' +
+            '<div class="profile-modal-item-actions">' +
+              '<button type="button" class="btn ' + (isActive ? "btn-secondary" : "btn-primary") + '" data-profile-select="' + pid + '"' + (isActive ? " disabled" : "") + '>' + selBtnLabel + '</button>' +
+              deleteBtnHtml +
+            '</div>' +
+          '</div>'
+        );
+      }).join("");
+
+      profilesModalList.querySelectorAll("[data-profile-select]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          if (profileSwitchBusy) return;
+          const pid = Number(btn.getAttribute("data-profile-select")) === 2 ? 2 : 1;
+          if (pid === activeProf) return;
+          selectedModalProfile = pid;
+          deleteProfile2Armed = false;
+          renderProfilesModal();
+        });
+      });
+
+      profilesModalList.querySelectorAll("[data-profile-delete]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          if (profileSwitchBusy) return;
+          deleteProfile2Armed = !deleteProfile2Armed;
+          renderProfilesModal();
+        });
+      });
+    }
+
+    if (profilesDeleteConfirm) {
+      profilesDeleteConfirm.classList.toggle("hidden", !(hasP2 && deleteProfile2Armed));
+      if (profilesDeleteConfirmText) {
+        profilesDeleteConfirmText.innerHTML = tr(
+          "Apagar o <b>Perfil 2</b> limpa a auth, nick e dados guardados desse perfil (o Perfil 1 continua intacto).",
+          "Borrar el <b>Perfil 2</b> elimina la auth, nick y datos guardados de ese perfil (el Perfil 1 sigue intacto)."
+        );
+      }
+      if (btnProfileDeleteGo) {
+        btnProfileDeleteGo.disabled = profileSwitchBusy;
+        btnProfileDeleteGo.textContent = tr("Confirmar apagar", "Confirmar borrado");
+      }
+      if (btnProfileDeleteCancel) {
+        btnProfileDeleteCancel.disabled = profileSwitchBusy;
+        btnProfileDeleteCancel.textContent = tr("Cancelar", "Cancelar");
+      }
+    }
+
+    const canApply = !!(selectedModalProfile && selectedModalProfile !== activeProf && (!hasP2 ? selectedModalProfile === 1 : true));
+    if (btnProfilesApply) {
+      btnProfilesApply.classList.toggle("hidden", !canApply);
+      btnProfilesApply.disabled = profileSwitchBusy;
+      btnProfilesApply.textContent = profileSwitchBusy
+        ? tr("A trocar…", "Cambiando…")
+        : tr("Aplicar e Trocar (Perfil " + selectedModalProfile + ")", "Aplicar y Cambiar (Perfil " + selectedModalProfile + ")");
+    }
+    if (btnProfilesCloseFooter) {
+      btnProfilesCloseFooter.disabled = profileSwitchBusy;
+      btnProfilesCloseFooter.textContent = tr("Fechar", "Cerrar");
+    }
+  }
+
+  function renderProfilesUi() {
+    renderProfilesModal();
+  }
+
+  async function openProfilesModal() {
+    if (!profilesModalOverlay || !api.setProfilesModalOpen) return;
+    selectedModalProfile = null;
+    deleteProfile2Armed = false;
+    profilesModalOpenUi = true;
+    const res = await api.setProfilesModalOpen(true);
+    if (res && res.config) config = res.config;
+    renderProfilesModal();
+    profilesModalOverlay.classList.remove("hidden");
+  }
+
+  async function closeProfilesModal() {
+    if (!profilesModalOverlay || profileSwitchBusy) return;
+    profilesModalOpenUi = false;
+    selectedModalProfile = null;
+    deleteProfile2Armed = false;
+    profilesModalOverlay.classList.add("hidden");
+    if (api.setProfilesModalOpen) {
+      await api.setProfilesModalOpen(false).catch(() => {});
+    }
+  }
+
+  if (btnHubOpenProfiles) {
+    btnHubOpenProfiles.addEventListener("click", () => { openProfilesModal(); });
+  }
+  if (api.onOpenProfilesModal) {
+    api.onOpenProfilesModal((nextCfg) => {
+      if (nextCfg && typeof nextCfg === "object") config = nextCfg;
+      if (!profilesModalOverlay) return;
+      selectedModalProfile = null;
+      deleteProfile2Armed = false;
+      profilesModalOpenUi = true;
+      renderProfilesModal();
+      profilesModalOverlay.classList.remove("hidden");
+    });
+  }
+  if (btnCloseProfilesModal) {
+    btnCloseProfilesModal.addEventListener("click", () => { closeProfilesModal(); });
+  }
+  if (btnProfilesCloseFooter) {
+    btnProfilesCloseFooter.addEventListener("click", () => { closeProfilesModal(); });
+  }
+  if (profilesModalOverlay) {
+    profilesModalOverlay.addEventListener("click", (e) => {
+      if (e.target === profilesModalOverlay) closeProfilesModal();
+    });
+  }
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && profilesModalOpenUi) closeProfilesModal();
+  });
+  if (api.onProfilesModalClosed) {
+    api.onProfilesModalClosed(() => {
+      profilesModalOpenUi = false;
+      selectedModalProfile = null;
+      deleteProfile2Armed = false;
+      if (profilesModalOverlay) profilesModalOverlay.classList.add("hidden");
+    });
+  }
+
+  if (btnCreateProfile2 && api.createSecondProfile) {
+    btnCreateProfile2.addEventListener("click", async () => {
+      if (profileSwitchBusy) return;
+      const lbl = inputProfile2Name ? String(inputProfile2Name.value || "").trim() : "";
+      const res = await api.createSecondProfile(lbl);
+      if (res && res.config) config = res.config;
+      if (res && res.ok) {
+        if (inputProfile2Name) inputProfile2Name.value = "";
+        selectedModalProfile = 2;
+        renderProfilesModal();
+        showToast(tr("Perfil 2 criado! Clica Aplicar para usar.", "¡Perfil 2 creado! Pulsa Aplicar para usarlo."));
+      } else {
+        showToast(tr("Máximo de 2 perfis atingido.", "Máximo de 2 perfiles alcanzado."), true);
+      }
+    });
+  }
+
+  if (btnProfileDeleteCancel) {
+    btnProfileDeleteCancel.addEventListener("click", () => {
+      if (profileSwitchBusy) return;
+      deleteProfile2Armed = false;
+      renderProfilesModal();
+    });
+  }
+
+  if (btnProfileDeleteGo && api.deleteSecondProfile) {
+    btnProfileDeleteGo.addEventListener("click", async () => {
+      if (profileSwitchBusy) return;
+      profileSwitchBusy = true;
+      renderProfilesModal();
+      try {
+        const res = await api.deleteSecondProfile();
+        if (res && res.config) config = res.config;
+        deleteProfile2Armed = false;
+        selectedModalProfile = null;
+        if (res && res.switchedTo1) {
+          profilesModalOpenUi = false;
+          if (profilesModalOverlay) profilesModalOverlay.classList.add("hidden");
+          if (hubIsOpen) {
+            hubIsOpen = false;
+            if (typeof pauseGoalVideoPlayer === "function") pauseGoalVideoPlayer();
+            if (hubOverlay) hubOverlay.classList.add("hidden");
+          }
+          resetClientIdentityUi();
+          refreshRoomStatus();
+        }
+        renderProfilesModal();
+        showToast(tr("Perfil 2 apagado.", "Perfil 2 borrado."));
+      } catch (e) {
+        showToast(tr("Erro ao apagar Perfil 2.", "Error al borrar Perfil 2."), true);
+      } finally {
+        profileSwitchBusy = false;
+        renderProfilesModal();
+      }
+    });
+  }
+
+  if (btnProfilesApply && api.switchProfile) {
+    btnProfilesApply.addEventListener("click", async () => {
+      if (profileSwitchBusy || !selectedModalProfile) return;
+      const targetProf = selectedModalProfile;
+      profileSwitchBusy = true;
+      renderProfilesModal();
+      try {
+        const res = await api.switchProfile(targetProf);
+        if (res && res.config) config = res.config;
+        profilesModalOpenUi = false;
+        selectedModalProfile = null;
+        deleteProfile2Armed = false;
+        if (profilesModalOverlay) profilesModalOverlay.classList.add("hidden");
+        if (hubIsOpen) {
+          hubIsOpen = false;
+          if (typeof pauseGoalVideoPlayer === "function") pauseGoalVideoPlayer();
+          if (hubOverlay) hubOverlay.classList.add("hidden");
+        }
+        resetClientIdentityUi();
+        renderProfilesModal();
+        refreshRoomStatus();
+        showToast(tr(
+          "Perfil " + targetProf + " ativo — a abrir HaxBall com esta auth.",
+          "Perfil " + targetProf + " activo — abriendo HaxBall con esta auth."
+        ));
+      } catch (e) {
+        showToast(tr("Erro ao trocar de perfil.", "Error al cambiar de perfil."), true);
+      } finally {
+        profileSwitchBusy = false;
+        renderProfilesModal();
+      }
+    });
+  }
+
+  if (api.onConfigUpdated) {
+    api.onConfigUpdated((nextCfg) => {
+      if (nextCfg && typeof nextCfg === "object") {
+        config = nextCfg;
+        renderProfilesModal();
+      }
+    });
+  }
+  renderProfilesModal();
 
   function renderUpdateState(st) {
     lastUpdateStateObj = st || null;
@@ -1165,7 +1525,10 @@
       updateQuickVipSection();
       return myProfileData;
     }
-    if (myProfileFetchInFlight) return myProfileFetchInFlight;
+    if (myProfileFetchInFlight) {
+      if (force) myProfileForceQueued = true;
+      return myProfileFetchInFlight;
+    }
     myProfileFetchInFlight = (async () => {
       try {
         const res = await api.fetchHubProfile(nick);
@@ -1176,12 +1539,19 @@
           const isExact = !!(p && String(p.name || "").trim().toLowerCase() === nick.toLowerCase());
           myProfileData = isExact ? res.data : null;
         } else {
-          lastMyProfileFetchAt = Date.now() - 15000;
+          lastMyProfileFetchAt = Date.now() - 2500;
         }
         updateQuickVipSection();
+        if (hubIsOpen && activeHubTab === "shop") {
+          renderShopMissionsAndWallet();
+        }
         return myProfileData;
       } finally {
         myProfileFetchInFlight = null;
+        if (myProfileForceQueued) {
+          myProfileForceQueued = false;
+          setTimeout(() => ensureMyProfileLoaded(true), 50);
+        }
       }
     })();
     return myProfileFetchInFlight;
@@ -1198,7 +1568,7 @@
       return;
     }
     const nickChanged = nickNow.toLowerCase() !== myProfileNick.toLowerCase();
-    const stale = (Date.now() - lastMyProfileFetchAt) > 20000;
+    const stale = (Date.now() - lastMyProfileFetchAt) > 4000;
     if (nickChanged || stale) {
       await ensureMyProfileLoaded(true);
     } else if (isStaffPlayer(myProfileData && myProfileData.player)) {

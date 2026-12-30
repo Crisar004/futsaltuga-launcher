@@ -1,4 +1,4 @@
-const { app, BrowserWindow, WebContentsView, ipcMain, shell, screen, Notification } = require("electron");
+const { app, BrowserWindow, WebContentsView, ipcMain, shell, screen, Notification, session } = require("electron");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -20,6 +20,11 @@ const SIDEBAR_COLLAPSED_WIDTH = 0;
 
 const DEFAULT_CONFIG = {
   language: "",
+  activeProfile: 1,
+  profile2Enabled: false,
+  profileLabels: { "1": "Principal", "2": "Secundário" },
+  profileNicks: { "1": "", "2": "" },
+  profileMeta: { "1": null, "2": null },
   lastNick: "",
   appInstanceId: "",
   fpsCap: 0,
@@ -41,6 +46,59 @@ const DEFAULT_CONFIG = {
   discordUrl: "https://discord.gg/ssn8tH3NVX"
 };
 
+const MAX_PROFILES = 2;
+const PROFILE_PARTITIONS = {
+  1: "persist:futsaltuga",
+  2: "persist:futsaltuga_p2"
+};
+
+function normalizeProfileId(val) {
+  return Number(val) === 2 ? 2 : 1;
+}
+
+function getProfilePartition(profileId) {
+  return PROFILE_PARTITIONS[normalizeProfileId(profileId)] || PROFILE_PARTITIONS[1];
+}
+
+function sanitizeProfileNicks(raw, fallbackNick1) {
+  const src = raw && typeof raw === "object" ? raw : {};
+  let n1 = String(src["1"] || "").trim().slice(0, 40);
+  const n2 = String(src["2"] || "").trim().slice(0, 40);
+  if (!n1 && fallbackNick1) {
+    n1 = String(fallbackNick1 || "").trim().slice(0, 40);
+  }
+  return { "1": n1, "2": n2 };
+}
+
+function sanitizeProfileLabels(raw) {
+  const src = raw && typeof raw === "object" ? raw : {};
+  const l1 = String(src["1"] || "Principal").trim().slice(0, 24) || "Principal";
+  const l2 = String(src["2"] || "Secundário").trim().slice(0, 24) || "Secundário";
+  return { "1": l1, "2": l2 };
+}
+
+function sanitizeSingleMeta(raw, fallbackNick) {
+  if (!raw || typeof raw !== "object") {
+    return fallbackNick ? { nick: fallbackNick, elo: null, rank: null, extrapolation: "", authPreview: "", hasAuth: false } : null;
+  }
+  const nick = String(raw.nick || fallbackNick || "").trim().slice(0, 40);
+  const elo = (raw.elo !== null && raw.elo !== undefined && Number.isFinite(Number(raw.elo))) ? Math.round(Number(raw.elo)) : null;
+  const rank = (raw.rank !== null && raw.rank !== undefined && Number.isFinite(Number(raw.rank)) && Number(raw.rank) > 0) ? Math.round(Number(raw.rank)) : null;
+  const extrapolation = String(raw.extrapolation || "").trim().slice(0, 12);
+  const authPreview = String(raw.authPreview || "").trim().slice(0, 32);
+  const hasAuth = !!raw.hasAuth || !!authPreview;
+  if (!nick && elo === null && !extrapolation && !hasAuth) return null;
+  return { nick, elo, rank, extrapolation, authPreview, hasAuth };
+}
+
+function sanitizeProfileMeta(raw, nicks) {
+  const src = raw && typeof raw === "object" ? raw : {};
+  return {
+    "1": sanitizeSingleMeta(src["1"], nicks && nicks["1"]),
+    "2": sanitizeSingleMeta(src["2"], nicks && nicks["2"])
+  };
+}
+
 const ALLOWED_FPS_CAPS = [0, 200, 240, 300, 400];
 function normalizeFpsCap(val) {
   const n = Number(val);
@@ -58,10 +116,18 @@ function ensureAppInstanceId() {
 function loadConfig() {
   try {
     const raw = fs.readFileSync(getConfigPath(), "utf8");
-    const merged = Object.assign({}, DEFAULT_CONFIG, JSON.parse(raw));
+    const parsed = JSON.parse(raw);
+    const merged = Object.assign({}, DEFAULT_CONFIG, parsed);
     merged.fpsCap = normalizeFpsCap(merged.fpsCap);
     merged.language = i18n.normalizeLang(merged.language);
-    merged.lastNick = String(merged.lastNick || "").trim().slice(0, 40);
+    const legacyNick = String(parsed && parsed.lastNick ? parsed.lastNick : "").trim().slice(0, 40);
+    merged.profileNicks = sanitizeProfileNicks(merged.profileNicks, normalizeProfileId(merged.activeProfile) === 1 ? legacyNick : "");
+    merged.profileLabels = sanitizeProfileLabels(merged.profileLabels);
+    merged.profileMeta = sanitizeProfileMeta(merged.profileMeta, merged.profileNicks);
+    merged.profile2Enabled = !!(merged.profile2Enabled || merged.activeProfile === 2 || merged.profileNicks["2"] || (merged.profileMeta["2"] && merged.profileMeta["2"].hasAuth));
+    merged.activeProfile = normalizeProfileId(merged.activeProfile);
+    if (merged.activeProfile === 2 && !merged.profile2Enabled) merged.activeProfile = 1;
+    merged.lastNick = merged.profileNicks[String(merged.activeProfile)] || "";
     merged.appInstanceId = String(merged.appInstanceId || "").trim().slice(0, 48);
     if (!merged.appInstanceId) {
       merged.appInstanceId = ensureAppInstanceId();
@@ -69,7 +135,12 @@ function loadConfig() {
     }
     return merged;
   } catch (e) {
-    const fresh = Object.assign({}, DEFAULT_CONFIG, { appInstanceId: ensureAppInstanceId() });
+    const fresh = Object.assign({}, DEFAULT_CONFIG, {
+      profileLabels: { "1": "Principal", "2": "Secundário" },
+      profileNicks: { "1": "", "2": "" },
+      profileMeta: { "1": null, "2": null },
+      appInstanceId: ensureAppInstanceId()
+    });
     saveConfig(fresh);
     return fresh;
   }
@@ -91,19 +162,37 @@ const bootFrameRateLimitDisabled = Number(currentConfig.fpsCap) > 0;
 let bootDisplayHz = 144;
 let lastStatusData = null;
 let hubOpen = false;
+let profilesModalOpen = false;
 let langPickerOpen = !i18n.normalizeLang(currentConfig.language);
 let cachedPlayerNick = currentConfig.lastNick || "";
 let roomContext = { inRoom: false, isFutsalTuga: false };
+
+function getPublicConfigPayload() {
+  return Object.assign({}, currentConfig, {
+    bootFrameRateLimitDisabled,
+    bootDisplayHz
+  });
+}
 
 function rememberPlayerNick(rawNick) {
   const clean = String(rawNick || "").trim().slice(0, 40);
   if (!clean) return "";
   cachedPlayerNick = clean;
-  if (currentConfig.lastNick !== clean) {
-    currentConfig = Object.assign({}, currentConfig, { lastNick: clean });
+  const pKey = String(normalizeProfileId(currentConfig.activeProfile));
+  const curNicks = sanitizeProfileNicks(currentConfig.profileNicks);
+  const changed = currentConfig.lastNick !== clean || curNicks[pKey] !== clean;
+  if (changed) {
+    curNicks[pKey] = clean;
+    currentConfig = Object.assign({}, currentConfig, {
+      lastNick: clean,
+      profileNicks: curNicks
+    });
     const toSave = Object.assign({}, currentConfig);
     delete toSave.sidebarOpen;
     saveConfig(toSave);
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      try { mainWindow.webContents.send("config-updated", getPublicConfigPayload()); } catch (e) { /* ignore */ }
+    }
   }
   return clean;
 }
@@ -191,11 +280,23 @@ function updateDiscordPresence() {
   discordRpc.setActivity(buildDiscordActivityPayload());
 }
 
-let lastRoomPlayersForAlert = null;
+let lastActivePlayersForAlert = null;
 let lastMyTeamForAlert = null;
 let lastEnteredPitchAlertAt = 0;
 let last3v3AlertAt = 0;
 let lastStatusFetchedAt = 0;
+
+function countActivePlayersFor3v3(statusData) {
+  if (!statusData || !statusData.online) return 0;
+  const roster = statusData.roster && typeof statusData.roster === "object" ? statusData.roster : null;
+  if (roster) {
+    const entries = Object.values(roster);
+    if (entries.length > 0) {
+      return entries.filter((p) => p && !p.afk).length;
+    }
+  }
+  return typeof statusData.players === "number" ? statusData.players : 0;
+}
 
 function shouldSendBackgroundAlert() {
   if (currentConfig.alertsEnabled === false) return false;
@@ -235,17 +336,29 @@ function processRoomStatusSideEffects(statusData) {
   updateDiscordPresence();
   const isOnline = !!statusData.online;
   const playersNow = isOnline && typeof statusData.players === "number" ? statusData.players : 0;
+  const activeNow = countActivePlayersFor3v3(statusData);
   const now = Date.now();
 
   const lang = currentConfig.language;
-  if (isOnline && lastRoomPlayersForAlert !== null && lastRoomPlayersForAlert < 6 && playersNow >= 6 && (now - last3v3AlertAt) > 60000) {
+  if (isOnline && lastActivePlayersForAlert !== null && lastActivePlayersForAlert < 6 && activeNow >= 6 && (now - last3v3AlertAt) > 60000) {
     last3v3AlertAt = now;
+    const bodyMsg = playersNow > activeNow
+      ? i18n.tx(
+          lang,
+          "A sala tem " + activeNow + " jogadores ativos (" + playersNow + " na sala) — volta ao jogo!",
+          "¡La sala tiene " + activeNow + " jugadores activos (" + playersNow + " en la sala) — vuelve al juego!"
+        )
+      : i18n.tx(
+          lang,
+          "A sala chegou a " + activeNow + " jogadores ativos — volta ao jogo!",
+          "¡La sala llegó a " + activeNow + " jugadores activos — vuelve al juego!"
+        );
     sendLauncherAlert(
       i18n.tx(lang, "🔥 3v3 Ranked pronto!", "🔥 ¡3v3 Ranked listo!"),
-      i18n.tx(lang, "A sala chegou a " + playersNow + " jogadores — volta ao jogo!", "¡La sala llegó a " + playersNow + " jugadores — vuelve al juego!")
+      bodyMsg
     );
   }
-  lastRoomPlayersForAlert = isOnline ? playersNow : 0;
+  lastActivePlayersForAlert = isOnline ? activeNow : 0;
 
   const roster = statusData.roster && typeof statusData.roster === "object" ? statusData.roster : null;
   const me = (isOnline && cachedPlayerNick) ? getRosterEntryForNick(roster, cachedPlayerNick) : null;
@@ -425,7 +538,7 @@ if (bootFrameRateLimitDisabled) {
 
 function updateGameViewBounds() {
   if (!mainWindow || !gameView || mainWindow.isDestroyed()) return;
-  if (hubOpen || langPickerOpen) {
+  if (hubOpen || langPickerOpen || profilesModalOpen) {
     try { if (typeof gameView.setVisible === "function") gameView.setVisible(false); } catch (e) { /* ignore */ }
     gameView.setBounds({ x: 0, y: 0, width: 0, height: 0 });
     return;
@@ -442,7 +555,7 @@ function updateGameViewBounds() {
 }
 
 function restoreActiveViewFocus() {
-  if (hubOpen || langPickerOpen) {
+  if (hubOpen || langPickerOpen || profilesModalOpen) {
     if (mainWindow && !mainWindow.isDestroyed()) {
       try { mainWindow.webContents.focus(); } catch (e) { /* ignore */ }
     }
@@ -456,6 +569,13 @@ function setHubOpenState(nextOpen) {
   updateGameViewBounds();
   restoreActiveViewFocus();
   return hubOpen;
+}
+
+function setProfilesModalOpenState(nextOpen) {
+  profilesModalOpen = !!nextOpen;
+  updateGameViewBounds();
+  restoreActiveViewFocus();
+  return profilesModalOpen;
 }
 
 function getAppIconPath() {
@@ -474,6 +594,168 @@ function relaunchApp() {
     app.relaunch();
   }
   app.exit(0);
+}
+
+function toggleSidebarState() {
+  currentConfig = Object.assign({}, currentConfig, { sidebarOpen: !currentConfig.sidebarOpen });
+  const toSave = Object.assign({}, currentConfig);
+  delete toSave.sidebarOpen;
+  saveConfig(toSave);
+  updateGameViewBounds();
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send("sidebar-toggled", currentConfig.sidebarOpen);
+  }
+}
+
+function handleGlobalInputShortcut(event, input) {
+  if (input.type !== "keyDown" || input.isAutoRepeat) return false;
+  if (input.key === "F10") {
+    event.preventDefault();
+    if (profilesModalOpen) {
+      setProfilesModalOpenState(false);
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send("profiles-modal-closed");
+      }
+      return true;
+    }
+    setHubOpenState(!hubOpen);
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send("hub-toggled", hubOpen);
+    }
+    return true;
+  }
+  if (input.key === "Escape" && profilesModalOpen) {
+    event.preventDefault();
+    setProfilesModalOpenState(false);
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send("profiles-modal-closed");
+    }
+    return true;
+  }
+  if (input.key === "Escape" && hubOpen) {
+    event.preventDefault();
+    setHubOpenState(false);
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send("hub-toggled", false);
+    }
+    return true;
+  }
+  if (input.key === "F9") {
+    event.preventDefault();
+    toggleSidebarState();
+    return true;
+  }
+  if (input.key === "F11") {
+    event.preventDefault();
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.setFullScreen(!mainWindow.isFullScreen());
+      updateGameViewBounds();
+    }
+    return true;
+  }
+  return false;
+}
+
+function mountGameView() {
+  if (!mainWindow || mainWindow.isDestroyed()) return null;
+  const prevView = gameView;
+  gameView = null;
+  if (prevView) {
+    try {
+      if (mainWindow.contentView) mainWindow.contentView.removeChildView(prevView);
+    } catch (e) { /* ignore */ }
+    try {
+      if (prevView.webContents && !prevView.webContents.isDestroyed()) {
+        prevView.webContents.close({ waitForBeforeUnload: false });
+      }
+    } catch (e) { /* ignore */ }
+  }
+
+  const fpsCapVal = Number(currentConfig.fpsCap) || 0;
+  const effBootCap = fpsCapVal === 0 && bootFrameRateLimitDisabled ? bootDisplayHz : fpsCapVal;
+  const perfLogsVal = "0";
+  const hideChatVal = currentConfig.hideChat ? "1" : "0";
+  const hideSysVal = currentConfig.hideSystemMsgs !== false ? "1" : "0";
+  const showClockVal = currentConfig.showClock !== false ? "1" : "0";
+  const showMiniHudVal = currentConfig.showMiniHud !== false ? "1" : "0";
+  const chatW = Number(currentConfig.chatWidth) || 800;
+  const chatH = Number(currentConfig.chatHeight) || 150;
+  const escH = Number(currentConfig.escListHeight) || 185;
+  const activePartition = getProfilePartition(currentConfig.activeProfile);
+
+  const view = new WebContentsView({
+    webPreferences: {
+      preload: path.join(__dirname, "webview-preload.js"),
+      additionalArguments: [
+        "--futsal-fps-cap=" + effBootCap,
+        "--futsal-display-hz=" + bootDisplayHz,
+        "--futsal-perf-logs=" + perfLogsVal,
+        "--futsal-hide-chat=" + hideChatVal,
+        "--futsal-hide-sys=" + hideSysVal,
+        "--futsal-show-clock=" + showClockVal,
+        "--futsal-show-minihud=" + showMiniHudVal,
+        "--futsal-chat-width=" + chatW,
+        "--futsal-chat-height=" + chatH,
+        "--futsal-esc-height=" + escH,
+        "--futsal-lang=" + i18n.resolveLang(currentConfig.language),
+        "--futsal-active-profile=" + normalizeProfileId(currentConfig.activeProfile)
+      ],
+      partition: activePartition,
+      backgroundThrottling: false,
+      contextIsolation: false,
+      nodeIntegration: false,
+      nodeIntegrationInSubFrames: true,
+      sandbox: false
+    }
+  });
+  gameView = view;
+  try {
+    if (typeof view.setBackgroundColor === "function") {
+      view.setBackgroundColor("#081512");
+    }
+  } catch (e) { /* ignore */ }
+
+  mainWindow.contentView.addChildView(view);
+  updateGameViewBounds();
+
+  view.webContents.on("did-finish-load", () => {
+    if (gameView !== view || view.webContents.isDestroyed()) return;
+    const z = Math.min(1.4, Math.max(0.7, Number(currentConfig.zoomFactor) || 1.0));
+    try { view.webContents.setZoomFactor(z); } catch (e) { /* ignore */ }
+    lastPushedRoomJson = "";
+    pushRoomDataToGameView(true);
+    setTimeout(() => {
+      if (gameView === view && !view.webContents.isDestroyed()) {
+        pushRoomDataToGameView(true);
+        captureActiveProfileMeta().catch(() => {});
+      }
+    }, 1200);
+  });
+
+  view.webContents.setWindowOpenHandler(({ url }) => {
+    if (url && /^https?:\/\//i.test(url)) {
+      shell.openExternal(url);
+    }
+    return { action: "deny" };
+  });
+
+  view.webContents.on("before-input-event", (event, input) => {
+    if (gameView !== view) return;
+    if (handleGlobalInputShortcut(event, input)) return;
+    if (input.type === "keyDown" && input.key === "Escape" && !input.isAutoRepeat) {
+      fetchJson(buildStatusUrlWithPresence(), 1500).then((res) => {
+        if (gameView !== view) return;
+        if (res && res.ok && res.data) {
+          if (res.data.roomUrl) res.data.roomUrl = normalizeRoomUrl(res.data.roomUrl);
+          lastStatusData = res.data;
+          pushRoomDataToGameView();
+        }
+      }).catch(() => {});
+    }
+  });
+
+  view.webContents.loadURL("https://www.haxball.com/play");
+  return view;
 }
 
 function createWindow() {
@@ -495,124 +777,8 @@ function createWindow() {
   });
   try { mainWindow.removeMenu(); } catch (e) { /* ignore */ }
 
-  const fpsCapVal = Number(currentConfig.fpsCap) || 0;
-  const effBootCap = fpsCapVal === 0 && bootFrameRateLimitDisabled ? bootDisplayHz : fpsCapVal;
-  const perfLogsVal = "0";
-  const hideChatVal = currentConfig.hideChat ? "1" : "0";
-  const hideSysVal = currentConfig.hideSystemMsgs !== false ? "1" : "0";
-  const showClockVal = currentConfig.showClock !== false ? "1" : "0";
-  const showMiniHudVal = currentConfig.showMiniHud !== false ? "1" : "0";
-  const chatW = Number(currentConfig.chatWidth) || 800;
-  const chatH = Number(currentConfig.chatHeight) || 150;
-  const escH = Number(currentConfig.escListHeight) || 185;
-  gameView = new WebContentsView({
-    webPreferences: {
-      preload: path.join(__dirname, "webview-preload.js"),
-      additionalArguments: [
-        "--futsal-fps-cap=" + effBootCap,
-        "--futsal-display-hz=" + bootDisplayHz,
-        "--futsal-perf-logs=" + perfLogsVal,
-        "--futsal-hide-chat=" + hideChatVal,
-        "--futsal-hide-sys=" + hideSysVal,
-        "--futsal-show-clock=" + showClockVal,
-        "--futsal-show-minihud=" + showMiniHudVal,
-        "--futsal-chat-width=" + chatW,
-        "--futsal-chat-height=" + chatH,
-        "--futsal-esc-height=" + escH,
-        "--futsal-lang=" + i18n.resolveLang(currentConfig.language)
-      ],
-      partition: "persist:futsaltuga",
-      backgroundThrottling: false,
-      contextIsolation: false,
-      nodeIntegration: false,
-      nodeIntegrationInSubFrames: true,
-      sandbox: false
-    }
-  });
-  try {
-    if (typeof gameView.setBackgroundColor === "function") {
-      gameView.setBackgroundColor("#081512");
-    }
-  } catch (e) { /* ignore */ }
-
-  mainWindow.contentView.addChildView(gameView);
-  updateGameViewBounds();
-
-  gameView.webContents.on("did-finish-load", () => {
-    const z = Math.min(1.4, Math.max(0.7, Number(currentConfig.zoomFactor) || 1.0));
-    try { gameView.webContents.setZoomFactor(z); } catch (e) { /* ignore */ }
-    lastPushedRoomJson = "";
-    pushRoomDataToGameView(true);
-    setTimeout(() => pushRoomDataToGameView(true), 1200);
-  });
-
-  gameView.webContents.setWindowOpenHandler(({ url }) => {
-    if (url && /^https?:\/\//i.test(url)) {
-      shell.openExternal(url);
-    }
-    return { action: "deny" };
-  });
-
   mainWindow.loadFile(path.join(__dirname, "index.html"));
-  gameView.webContents.loadURL("https://www.haxball.com/play");
-
-  function toggleSidebarState() {
-    currentConfig = Object.assign({}, currentConfig, { sidebarOpen: !currentConfig.sidebarOpen });
-    const toSave = Object.assign({}, currentConfig);
-    delete toSave.sidebarOpen;
-    saveConfig(toSave);
-    updateGameViewBounds();
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send("sidebar-toggled", currentConfig.sidebarOpen);
-    }
-  }
-
-  function handleGlobalInputShortcut(event, input) {
-    if (input.type !== "keyDown" || input.isAutoRepeat) return false;
-    if (input.key === "F10") {
-      event.preventDefault();
-      setHubOpenState(!hubOpen);
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.webContents.send("hub-toggled", hubOpen);
-      }
-      return true;
-    }
-    if (input.key === "Escape" && hubOpen) {
-      event.preventDefault();
-      setHubOpenState(false);
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.webContents.send("hub-toggled", false);
-      }
-      return true;
-    }
-    if (input.key === "F9") {
-      event.preventDefault();
-      toggleSidebarState();
-      return true;
-    }
-    if (input.key === "F11") {
-      event.preventDefault();
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.setFullScreen(!mainWindow.isFullScreen());
-        updateGameViewBounds();
-      }
-      return true;
-    }
-    return false;
-  }
-
-  gameView.webContents.on("before-input-event", (event, input) => {
-    if (handleGlobalInputShortcut(event, input)) return;
-    if (input.type === "keyDown" && input.key === "Escape" && !input.isAutoRepeat) {
-      fetchJson(buildStatusUrlWithPresence(), 1500).then((res) => {
-        if (res && res.ok && res.data) {
-          if (res.data.roomUrl) res.data.roomUrl = normalizeRoomUrl(res.data.roomUrl);
-          lastStatusData = res.data;
-          pushRoomDataToGameView();
-        }
-      }).catch(() => {});
-    }
-  });
+  mountGameView();
 
   mainWindow.webContents.on("before-input-event", (event, input) => {
     handleGlobalInputShortcut(event, input);
@@ -801,15 +967,17 @@ app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();
 });
 
-ipcMain.handle("get-config", () => Object.assign({}, currentConfig, {
-  bootFrameRateLimitDisabled,
-  bootDisplayHz
-}));
+ipcMain.handle("get-config", () => getPublicConfigPayload());
 
 ipcMain.handle("update-config", (_evt, patch) => {
   const previewOnly = !!(patch && patch.__previewOnly);
   const cleanPatch = Object.assign({}, patch || {});
   delete cleanPatch.__previewOnly;
+  delete cleanPatch.activeProfile;
+  delete cleanPatch.profile2Enabled;
+  delete cleanPatch.profileLabels;
+  delete cleanPatch.profileNicks;
+  delete cleanPatch.profileMeta;
   if (Object.prototype.hasOwnProperty.call(cleanPatch, "fpsCap")) {
     cleanPatch.fpsCap = normalizeFpsCap(cleanPatch.fpsCap);
   }
@@ -923,19 +1091,16 @@ ipcMain.handle("update-config", (_evt, patch) => {
       } catch (e) { /* ignore */ }
     }
   }
-  if (!previewOnly && !Object.prototype.hasOwnProperty.call(cleanPatch, "sidebarOpen") && gameView && !hubOpen && !langPickerOpen) {
+  if (!previewOnly && !Object.prototype.hasOwnProperty.call(cleanPatch, "sidebarOpen") && gameView && !hubOpen && !langPickerOpen && !profilesModalOpen) {
     setTimeout(() => {
       try {
-        if (gameView && mainWindow && !mainWindow.isDestroyed() && !hubOpen) {
+        if (gameView && mainWindow && !mainWindow.isDestroyed() && !hubOpen && !profilesModalOpen) {
           gameView.webContents.focus();
         }
       } catch (e) { /* ignore */ }
     }, 0);
   }
-  return Object.assign({}, currentConfig, {
-    bootFrameRateLimitDisabled,
-    bootDisplayHz
-  });
+  return getPublicConfigPayload();
 });
 
 function normalizeRoomUrl(url) {
@@ -986,7 +1151,7 @@ ipcMain.handle("send-chat-command", async (_evt, cmd) => {
     restoreActiveViewFocus();
     if (sent) {
       setTimeout(() => {
-        if (hubOpen || langPickerOpen) restoreActiveViewFocus();
+        if (hubOpen || langPickerOpen || profilesModalOpen) restoreActiveViewFocus();
         fetchJson(buildStatusUrlWithPresence(), 1500).then((res) => {
           if (res && res.ok && res.data) {
             lastStatusData = res.data;
@@ -1220,6 +1385,220 @@ ipcMain.handle("open-perf-log", async () => {
 
 ipcMain.handle("relaunch-app", () => {
   relaunchApp();
+});
+
+async function captureActiveProfileMeta() {
+  if (!gameView || !gameView.webContents || gameView.webContents.isDestroyed()) return null;
+  try {
+    const raw = await gameView.webContents.executeJavaScript("window.__futsalGetProfileMeta ? window.__futsalGetProfileMeta() : null");
+    if (!raw || typeof raw !== "object") return null;
+    const activeKey = String(normalizeProfileId(currentConfig.activeProfile));
+    const curNicks = sanitizeProfileNicks(currentConfig.profileNicks);
+    const curMeta = sanitizeProfileMeta(currentConfig.profileMeta, curNicks);
+    const cleanNick = String(raw.nick || "").trim().slice(0, 40);
+    if (cleanNick) curNicks[activeKey] = cleanNick;
+    const prevMeta = curMeta[activeKey];
+    const sameNickAsPrev = !!(prevMeta && prevMeta.nick && cleanNick && prevMeta.nick.toLowerCase() === cleanNick.toLowerCase());
+    const mergedRaw = Object.assign({}, raw, {
+      elo: sameNickAsPrev && typeof prevMeta.elo === "number" ? prevMeta.elo : raw.elo,
+      rank: sameNickAsPrev && typeof prevMeta.rank === "number" ? prevMeta.rank : raw.rank
+    });
+    const nextMeta = sanitizeSingleMeta(mergedRaw, curNicks[activeKey]);
+    curMeta[activeKey] = nextMeta;
+    if (cleanNick) cachedPlayerNick = cleanNick;
+    currentConfig = Object.assign({}, currentConfig, {
+      profileNicks: curNicks,
+      profileMeta: curMeta,
+      lastNick: curNicks[activeKey] || currentConfig.lastNick || ""
+    });
+    const toSave = Object.assign({}, currentConfig);
+    delete toSave.sidebarOpen;
+    saveConfig(toSave);
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      try { mainWindow.webContents.send("config-updated", getPublicConfigPayload()); } catch (e) { /* ignore */ }
+    }
+    return nextMeta;
+  } catch (e) {
+    return null;
+  }
+}
+
+async function fetchProfileEloByNick(nick) {
+  const clean = String(nick || "").trim();
+  if (!clean) return null;
+  const roster = lastStatusData && lastStatusData.online && lastStatusData.roster && typeof lastStatusData.roster === "object"
+    ? lastStatusData.roster
+    : null;
+  const onlineMe = getRosterEntryForNick(roster, clean);
+  if (onlineMe && typeof onlineMe.elo === "number") {
+    return {
+      elo: Math.round(onlineMe.elo),
+      rank: typeof onlineMe.rank === "number" ? Math.round(onlineMe.rank) : null
+    };
+  }
+  const base = getApiBaseUrl();
+  const res = await fetchJson(base + "/launcher/profile?name=" + encodeURIComponent(clean), 1800);
+  if (res && res.ok && res.data && res.data.found && res.data.player) {
+    const p = res.data.player;
+    return {
+      elo: Number.isFinite(Number(p.elo)) ? Math.round(Number(p.elo)) : null,
+      rank: Number.isFinite(Number(p.rank)) && Number(p.rank) > 0 ? Math.round(Number(p.rank)) : null
+    };
+  }
+  return null;
+}
+
+async function refreshProfilesElo() {
+  const curNicks = sanitizeProfileNicks(currentConfig.profileNicks);
+  const curMeta = sanitizeProfileMeta(currentConfig.profileMeta, curNicks);
+  const nick1 = String((curMeta["1"] && curMeta["1"].nick) || curNicks["1"] || "").trim();
+  const nick2 = currentConfig.profile2Enabled
+    ? String((curMeta["2"] && curMeta["2"].nick) || curNicks["2"] || "").trim()
+    : "";
+
+  const targets = [];
+  if (nick1) targets.push({ key: "1", nick: nick1 });
+  if (nick2 && nick2.toLowerCase() !== nick1.toLowerCase()) {
+    targets.push({ key: "2", nick: nick2 });
+  }
+  if (!targets.length) return;
+
+  let changed = false;
+  await Promise.all(targets.map(async (t) => {
+    const info = await fetchProfileEloByNick(t.nick).catch(() => null);
+    if (!info) return;
+    const baseMeta = curMeta[t.key] || { nick: t.nick, elo: null, rank: null, extrapolation: "", authPreview: "", hasAuth: false };
+    if (baseMeta.elo !== info.elo || baseMeta.rank !== info.rank) {
+      curMeta[t.key] = Object.assign({}, baseMeta, { elo: info.elo, rank: info.rank });
+      changed = true;
+    }
+  }));
+
+  if (changed) {
+    currentConfig = Object.assign({}, currentConfig, { profileMeta: curMeta });
+    const toSave = Object.assign({}, currentConfig);
+    delete toSave.sidebarOpen;
+    saveConfig(toSave);
+  }
+}
+
+ipcMain.handle("set-profiles-modal-open", async (_evt, open) => {
+  const next = !!open;
+  if (next) {
+    await captureActiveProfileMeta();
+    await refreshProfilesElo();
+  }
+  setProfilesModalOpenState(next);
+  return { open: profilesModalOpen, config: getPublicConfigPayload() };
+});
+
+ipcMain.on("open-profiles-modal", async () => {
+  await captureActiveProfileMeta();
+  await refreshProfilesElo();
+  setProfilesModalOpenState(true);
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    try { mainWindow.webContents.send("open-profiles-modal", getPublicConfigPayload()); } catch (e) { /* ignore */ }
+  }
+});
+
+ipcMain.handle("create-second-profile", (_evt, rawLabel) => {
+  if (currentConfig.profile2Enabled) {
+    return { ok: false, reason: "max_profiles_reached", config: getPublicConfigPayload() };
+  }
+  const cleanLabel = String(rawLabel || "").trim().slice(0, 24) || "Secundário";
+  const labels = sanitizeProfileLabels(currentConfig.profileLabels);
+  labels["2"] = cleanLabel;
+  currentConfig = Object.assign({}, currentConfig, {
+    profile2Enabled: true,
+    profileLabels: labels
+  });
+  const toSave = Object.assign({}, currentConfig);
+  delete toSave.sidebarOpen;
+  saveConfig(toSave);
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    try { mainWindow.webContents.send("config-updated", getPublicConfigPayload()); } catch (e) { /* ignore */ }
+  }
+  return { ok: true, config: getPublicConfigPayload() };
+});
+
+async function activateProfileId(nextProfile) {
+  const curNicks = sanitizeProfileNicks(currentConfig.profileNicks);
+  const nextNick = curNicks[String(nextProfile)] || "";
+  cachedPlayerNick = nextNick;
+  profilesModalOpen = false;
+  const wasHubOpen = hubOpen;
+  hubOpen = false;
+  currentConfig = Object.assign({}, currentConfig, {
+    activeProfile: nextProfile,
+    profileNicks: curNicks,
+    lastNick: nextNick
+  });
+  const toSave = Object.assign({}, currentConfig);
+  delete toSave.sidebarOpen;
+  saveConfig(toSave);
+
+  roomContext = { inRoom: false, isFutsalTuga: false };
+  lastStatusData = null;
+  lastPushedRoomJson = "";
+  lastActivePlayersForAlert = null;
+  lastMyTeamForAlert = null;
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    if (wasHubOpen) {
+      try { mainWindow.webContents.send("hub-toggled", false); } catch (e) { /* ignore */ }
+    }
+    try { mainWindow.webContents.send("room-context-changed", roomContext); } catch (e) { /* ignore */ }
+    try { mainWindow.webContents.send("config-updated", getPublicConfigPayload()); } catch (e) { /* ignore */ }
+  }
+  updateDiscordPresence();
+  mountGameView();
+}
+
+ipcMain.handle("delete-second-profile", async () => {
+  const wasActive = normalizeProfileId(currentConfig.activeProfile) === 2;
+  const curNicks = sanitizeProfileNicks(currentConfig.profileNicks);
+  const curMeta = sanitizeProfileMeta(currentConfig.profileMeta, curNicks);
+  const labels = sanitizeProfileLabels(currentConfig.profileLabels);
+  curNicks["2"] = "";
+  curMeta["2"] = null;
+  labels["2"] = "Secundário";
+  currentConfig = Object.assign({}, currentConfig, {
+    profile2Enabled: false,
+    profileLabels: labels,
+    profileNicks: curNicks,
+    profileMeta: curMeta
+  });
+  try {
+    const p2Session = session.fromPartition(PROFILE_PARTITIONS[2]);
+    if (p2Session) {
+      await p2Session.clearStorageData();
+    }
+  } catch (e) { /* ignore */ }
+  if (wasActive) {
+    await activateProfileId(1);
+  } else {
+    const toSave = Object.assign({}, currentConfig);
+    delete toSave.sidebarOpen;
+    saveConfig(toSave);
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      try { mainWindow.webContents.send("config-updated", getPublicConfigPayload()); } catch (e) { /* ignore */ }
+    }
+  }
+  return { ok: true, switchedTo1: wasActive, config: getPublicConfigPayload() };
+});
+
+ipcMain.handle("switch-profile", async (_evt, rawProfileId) => {
+  const nextProfile = normalizeProfileId(rawProfileId);
+  if (nextProfile === 2 && !currentConfig.profile2Enabled) {
+    return { ok: false, reason: "profile2_not_created", config: getPublicConfigPayload() };
+  }
+  await captureActiveProfileMeta();
+  const prevProfile = normalizeProfileId(currentConfig.activeProfile);
+  if (nextProfile === prevProfile) {
+    setProfilesModalOpenState(false);
+    return { ok: true, unchanged: true, activeProfile: nextProfile, config: getPublicConfigPayload() };
+  }
+  await activateProfileId(nextProfile);
+  return { ok: true, unchanged: false, activeProfile: nextProfile, config: getPublicConfigPayload() };
 });
 
 const GITHUB_UPDATE_REPO = "Crisar004/futsaltuga-launcher";

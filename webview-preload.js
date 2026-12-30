@@ -75,10 +75,51 @@
       margin-bottom: 12px !important;
     }
     .connecting-view .dialog button,
+    .disconnected-view .dialog button,
+    .choose-nickname-view .dialog button,
+    .simple-dialog-view .dialog button,
+    .room-password-view .dialog button,
+    .create-room-view .dialog button {
+      background: linear-gradient(180deg, #172130 0%, #111926 100%) !important;
+      border: 1px solid #28364a !important;
+      border-radius: 8px !important;
+      color: #e6edf3 !important;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif !important;
+      font-size: 12.5px !important;
+      font-weight: 600 !important;
+      padding: 8px 14px !important;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 2px 6px rgba(0, 0, 0, 0.28) !important;
+      cursor: pointer !important;
+      transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease, transform 0.08s ease !important;
+    }
+    .connecting-view .dialog button,
     .disconnected-view .dialog button {
       width: 100% !important;
-      padding: 8px 14px !important;
+    }
+    .choose-nickname-view button[data-hook="ok"] {
+      background: linear-gradient(135deg, #238636, #16a34a) !important;
+      border: 1px solid rgba(74, 222, 128, 0.45) !important;
+      color: #ffffff !important;
+      font-weight: 700 !important;
+    }
+    .choose-nickname-view .dialog input:not([type="range"]),
+    .simple-dialog-view .dialog input:not([type="range"]),
+    .room-password-view .dialog input:not([type="range"]),
+    .create-room-view .dialog input:not([type="range"]) {
+      background: #0b1018 !important;
+      border: 1px solid #2b3a4f !important;
       border-radius: 8px !important;
+      color: #e6edf3 !important;
+      padding: 7px 10px !important;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif !important;
+      font-size: 13px !important;
+    }
+    .choose-nickname-view .dialog input:focus:not([type="range"]),
+    .simple-dialog-view .dialog input:focus:not([type="range"]),
+    .room-password-view .dialog input:focus:not([type="range"]),
+    .create-room-view .dialog input:focus:not([type="range"]) {
+      border-color: #38bdf8 !important;
+      outline: none !important;
     }
   `;
 
@@ -840,6 +881,29 @@
     } catch (e) { return "pt"; }
   })();
 
+  let activeProfileId = (function () {
+    try {
+      const arg = (process && Array.isArray(process.argv) ? process.argv : []).find((a) =>
+        String(a).startsWith("--futsal-active-profile=")
+      );
+      return arg && String(arg.split("=")[1] || "").trim() === "2" ? 2 : 1;
+    } catch (e) { return 1; }
+  })();
+
+  window.__futsalSetActiveProfile = function (id) {
+    activeProfileId = Number(id) === 2 ? 2 : 1;
+    try {
+      if (typeof filterRoomListFutsalOnly === "function") filterRoomListFutsalOnly(document);
+      document.querySelectorAll("iframe").forEach((fr) => {
+        try {
+          if (fr.contentDocument && typeof filterRoomListFutsalOnly === "function") {
+            filterRoomListFutsalOnly(fr.contentDocument);
+          }
+        } catch (e) { /* ignore */ }
+      });
+    } catch (e) { /* ignore */ }
+  };
+
   function t(pt, es) {
     return uiLang === "es" ? es : pt;
   }
@@ -1288,15 +1352,39 @@
           white-space: pre-wrap;
         }
 
-        /* Tema moderno FutsalTuga para o menu ESC (.room-view) */
+        /* Tema moderno FutsalTuga para o menu ESC (.room-view) e dialogos */
         .room-view .container,
         .room-view > .dialog,
-        .settings-view .dialog {
+        .settings-view .dialog,
+        .simple-dialog-view .dialog,
+        .room-password-view .dialog,
+        .create-room-view .dialog,
+        .change-location-view .dialog {
           background: #11161e !important;
           border: 1px solid #2b3648 !important;
           border-radius: 14px !important;
           box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55) !important;
           backdrop-filter: none !important;
+        }
+        .dialog > h1 {
+          font-family: "Segoe UI", system-ui, -apple-system, sans-serif !important;
+          color: #f0f6fc !important;
+          border-bottom: 2px solid #dc2626 !important;
+        }
+        .dialog input:not([type="range"]),
+        .dialog select,
+        .room-view > .container input:not([type="range"]),
+        .room-view > .container select {
+          background: #0b1018 !important;
+          border: 1px solid #2b3a4f !important;
+          border-radius: 7px !important;
+          color: #e6edf3 !important;
+          font-family: "Segoe UI", system-ui, -apple-system, sans-serif !important;
+        }
+        .dialog input:focus:not([type="range"]),
+        .room-view > .container input:focus:not([type="range"]) {
+          border-color: #38bdf8 !important;
+          outline: none !important;
         }
         .room-view {
           padding: 6px 0 10px 0 !important;
@@ -1894,17 +1982,114 @@
           background: rgba(255, 255, 255, 0.06) !important;
         }
         .room-view button,
-        .settings-view button {
+        .settings-view button,
+        .dialog button,
+        .dialog .file-btn label,
+        .game-view > .buttons button,
+        .chatbox-view-contents > .input button,
+        .replay-controls-view button {
           border-radius: 8px !important;
+          font-family: "Segoe UI", system-ui, -apple-system, sans-serif !important;
           font-weight: 600 !important;
-          transition: filter 0.15s ease, transform 0.05s ease !important;
+          transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease, filter 0.14s ease, transform 0.06s ease, box-shadow 0.14s ease !important;
+        }
+        .dialog:not(.futsal-no) button:not(:where(.futsal-hero-join-btn, .futsal-roster-btn, .futsal-lobby-toggle-rooms-btn, .futsal-lobby-profiles-btn, .futsal-esc-afk-btn, .futsal-esc-pick-sbtn, [data-hook="ok"], [data-hook="start-btn"], [data-hook="stop-btn"])),
+        .dialog .file-btn label,
+        .settings-view .tabs button:not(.selected),
+        .game-view > .buttons button,
+        .chatbox-view-contents > .input button,
+        .replay-controls-view button,
+        .room-view > .container button:not(:where([data-hook="start-btn"], [data-hook="stop-btn"], [data-hook="join-btn"], .futsal-esc-afk-btn, .futsal-esc-pick-sbtn)),
+        .room-view .teams .player-list-view:not(.futsal-team-red):not(.futsal-team-blue) button {
+          background: linear-gradient(180deg, #172130 0%, #111926 100%) !important;
+          border: 1px solid #28364a !important;
+          color: #e6edf3 !important;
+          box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 2px 6px rgba(0, 0, 0, 0.25) !important;
+        }
+        .dialog:not(.futsal-no) button:not(:where(.futsal-hero-join-btn, .futsal-roster-btn, .futsal-lobby-toggle-rooms-btn, .futsal-lobby-profiles-btn, .futsal-esc-afk-btn, .futsal-esc-pick-sbtn, [data-hook="ok"], [data-hook="start-btn"], [data-hook="stop-btn"])):hover:not(:disabled),
+        .dialog .file-btn label:hover,
+        .settings-view .tabs button:not(.selected):hover,
+        .game-view > .buttons button:hover:not(:disabled),
+        .chatbox-view-contents > .input button:hover:not(:disabled),
+        .replay-controls-view button:hover:not(:disabled),
+        .room-view > .container button:not(:where([data-hook="start-btn"], [data-hook="stop-btn"], [data-hook="join-btn"], .futsal-esc-afk-btn, .futsal-esc-pick-sbtn)):hover:not(:disabled),
+        .room-view .teams .player-list-view:not(.futsal-team-red):not(.futsal-team-blue) button:hover:not(:disabled) {
+          background: linear-gradient(180deg, #1f2d42 0%, #172335 100%) !important;
+          border-color: #38bdf8 !important;
+          color: #ffffff !important;
+        }
+        .dialog button:disabled,
+        .room-view > .container button:disabled,
+        .game-view > .buttons button:disabled,
+        .replay-controls-view button:disabled {
+          opacity: 0.45 !important;
+          cursor: not-allowed !important;
+          box-shadow: none !important;
+        }
+        .choose-nickname-view button[data-hook="ok"],
+        .room-view button[data-hook="start-btn"] {
+          background: linear-gradient(135deg, #238636, #16a34a) !important;
+          border: 1px solid rgba(74, 222, 128, 0.45) !important;
+          color: #ffffff !important;
+          font-weight: 700 !important;
+        }
+        .choose-nickname-view button[data-hook="ok"]:hover:not(:disabled),
+        .room-view button[data-hook="start-btn"]:hover:not(:disabled) {
+          filter: brightness(1.1) !important;
+        }
+        .room-view button[data-hook="stop-btn"] {
+          background: linear-gradient(135deg, #dc2626, #b91c1c) !important;
+          border: 1px solid rgba(248, 113, 113, 0.45) !important;
+          color: #ffffff !important;
+        }
+        .room-view button[data-hook="stop-btn"]:hover:not(:disabled) {
+          filter: brightness(1.1) !important;
+        }
+        .settings-view .tabs button {
+          border-radius: 0 !important;
+          font-size: 12px !important;
+          padding: 7px 11px !important;
+        }
+        .settings-view .tabs button:first-child {
+          border-radius: 8px 0 0 8px !important;
+        }
+        .settings-view .tabs button:last-child {
+          border-radius: 0 8px 8px 0 !important;
+        }
+        .settings-view .tabs button.selected {
+          background: linear-gradient(135deg, #1d4ed8, #2563eb) !important;
+          border: 1px solid rgba(96, 165, 250, 0.55) !important;
+          color: #ffffff !important;
+        }
+        .settings-view .section select {
+          background: #141c27 !important;
+          border: 1px solid #28364a !important;
+          border-radius: 7px !important;
+          color: #e6edf3 !important;
+        }
+        .game-view > .buttons {
+          background: rgba(17, 22, 30, 0.9) !important;
+          border-left: 1px solid #2b394d !important;
+          border-bottom: 1px solid #2b394d !important;
+          border-bottom-left-radius: 10px !important;
+          padding: 4px 6px !important;
+          height: 34px !important;
+          gap: 4px !important;
+        }
+        .game-view > .buttons > :not(:last-child) {
+          margin-right: 0 !important;
+        }
+        .game-view > .buttons button {
+          font-size: 12px !important;
+          padding: 4px 9px !important;
         }
         .room-view button:hover,
         .settings-view button:hover {
-          filter: brightness(1.12) !important;
+          filter: brightness(1.06) !important;
         }
         .room-view button:active,
-        .settings-view button:active {
+        .settings-view button:active,
+        .roomlist-view button:active {
           transform: translateY(1px) !important;
         }
         .room-view .futsal-team-red .list {
@@ -1937,8 +2122,17 @@
           box-shadow: 0 24px 60px rgba(0, 0, 0, 0.72) !important;
           height: auto !important;
           min-height: 0 !important;
-          width: 720px !important;
+          width: 736px !important;
           max-width: 94vw !important;
+          padding: 14px 16px !important;
+        }
+        .roomlist-view .dialog > h1 {
+          font-size: 16.5px !important;
+          font-weight: 800 !important;
+          padding-top: 2px !important;
+          padding-bottom: 9px !important;
+          margin-bottom: 14px !important;
+          border-bottom: 2px solid #dc2626 !important;
         }
         .roomlist-view .list {
           display: none !important;
@@ -1955,10 +2149,127 @@
           gap: 12px !important;
         }
         .roomlist-view .buttons {
-          gap: 6px !important;
+          gap: 7px !important;
           justify-content: center !important;
           flex-shrink: 0 !important;
-          min-width: 134px !important;
+          min-width: 154px !important;
+        }
+        .roomlist-view .buttons > :not(:last-child) {
+          margin-bottom: 0 !important;
+        }
+        .roomlist-view .buttons > .file-btn {
+          box-sizing: border-box !important;
+          width: 100% !important;
+          margin: 0 !important;
+        }
+        .roomlist-view .buttons > button:not(.futsal-lobby-profiles-btn),
+        .roomlist-view .buttons > .file-btn > label {
+          box-sizing: border-box !important;
+          display: flex;
+          align-items: center !important;
+          justify-content: flex-start !important;
+          gap: 8px !important;
+          width: 100% !important;
+          min-height: 35px !important;
+          padding: 7px 12px !important;
+          font-size: 12.5px !important;
+          font-weight: 600 !important;
+          line-height: 1.2 !important;
+          cursor: pointer !important;
+        }
+        .roomlist-view .buttons > .futsal-lobby-btn-hidden {
+          display: none !important;
+        }
+        .roomlist-view .buttons > button:not(.futsal-lobby-profiles-btn):hover:not(:disabled),
+        .roomlist-view .buttons > .file-btn > label:hover {
+          transform: translateY(-1px) !important;
+          box-shadow: 0 5px 14px rgba(0, 0, 0, 0.36) !important;
+        }
+        .roomlist-view .buttons > button > div,
+        .roomlist-view .buttons > .file-btn > label > div {
+          flex: 1 1 auto !important;
+          text-align: left !important;
+          white-space: nowrap !important;
+        }
+        .roomlist-view .buttons > button i,
+        .roomlist-view .buttons > .file-btn > label i {
+          color: #7dd3fc !important;
+          font-size: 13px !important;
+          width: 16px !important;
+          text-align: center !important;
+          margin: 0 !important;
+          flex-shrink: 0 !important;
+          transition: color 0.14s ease !important;
+        }
+        .roomlist-view .buttons > button:hover:not(:disabled) i,
+        .roomlist-view .buttons > .file-btn > label:hover i {
+          color: #bae6fd !important;
+        }
+        .roomlist-view .buttons > .futsal-lobby-profiles-btn {
+          box-sizing: border-box !important;
+          display: flex !important;
+          align-items: center !important;
+          justify-content: flex-start !important;
+          gap: 8px !important;
+          width: 100% !important;
+          min-height: 35px !important;
+          padding: 7px 10px 7px 12px !important;
+          background: linear-gradient(135deg, rgba(29, 78, 216, 0.28) 0%, rgba(17, 25, 38, 0.96) 100%) !important;
+          border: 1px solid rgba(96, 165, 250, 0.42) !important;
+          border-radius: 8px !important;
+          color: #e0f2fe !important;
+          font-family: "Segoe UI", system-ui, -apple-system, sans-serif !important;
+          font-size: 12.5px !important;
+          font-weight: 700 !important;
+          line-height: 1.2 !important;
+          box-shadow: inset 0 1px 0 rgba(147, 197, 253, 0.1), 0 2px 6px rgba(0, 0, 0, 0.28) !important;
+          cursor: pointer !important;
+          transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease, transform 0.08s ease, box-shadow 0.14s ease !important;
+        }
+        .roomlist-view .buttons > .futsal-lobby-profiles-btn:hover {
+          background: linear-gradient(135deg, rgba(37, 99, 235, 0.44) 0%, rgba(23, 35, 53, 0.98) 100%) !important;
+          border-color: #60a5fa !important;
+          color: #ffffff !important;
+          transform: translateY(-1px) !important;
+          box-shadow: 0 5px 14px rgba(37, 99, 235, 0.26) !important;
+        }
+        .futsal-btn-ico {
+          width: 16px !important;
+          height: 16px !important;
+          display: inline-flex !important;
+          align-items: center !important;
+          justify-content: center !important;
+          color: #93c5fd !important;
+          flex-shrink: 0 !important;
+        }
+        .futsal-btn-lbl {
+          flex: 1 1 auto !important;
+          text-align: left !important;
+          white-space: nowrap !important;
+        }
+        .futsal-prof-pill {
+          font-size: 10px !important;
+          font-weight: 800 !important;
+          color: #93c5fd !important;
+          background: rgba(59, 130, 246, 0.18) !important;
+          border: 1px solid rgba(96, 165, 250, 0.35) !important;
+          border-radius: 999px !important;
+          padding: 1px 6px !important;
+          line-height: 1.3 !important;
+          flex-shrink: 0 !important;
+        }
+        .roomlist-view .filters .bool {
+          background: #141c27 !important;
+          border: 1px solid #28364a !important;
+          border-radius: 7px !important;
+          padding: 3px 9px !important;
+          font-size: 12px !important;
+          color: #cbd5e1 !important;
+        }
+        .roomlist-view .filters .bool:hover {
+          background: #1f2d42 !important;
+          border-color: #38bdf8 !important;
+          color: #ffffff !important;
         }
         .roomlist-view .buttons .spacer {
           display: none !important;
@@ -3171,6 +3482,48 @@
     return parts.join("");
   }
 
+  const PROFILE_USER_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>';
+
+  function ensureLobbyProfilesButton(doc, roomList) {
+    if (!doc || !roomList) return;
+    const btnsCol = roomList.querySelector(".splitter .buttons");
+    if (!btnsCol) return;
+    let profBtn = btnsCol.querySelector(".futsal-lobby-profiles-btn");
+    if (!profBtn) {
+      profBtn = doc.createElement("button");
+      profBtn.type = "button";
+      profBtn.className = "futsal-lobby-profiles-btn";
+      profBtn.innerHTML =
+        '<span class="futsal-btn-ico">' + PROFILE_USER_SVG + '</span>' +
+        '<div class="futsal-btn-lbl"></div>' +
+        '<span class="futsal-prof-pill"></span>';
+      profBtn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        try {
+          const { ipcRenderer } = require("electron");
+          ipcRenderer.send("open-profiles-modal");
+        } catch (err) { /* ignore */ }
+      });
+      const changeNickEl = Array.from(btnsCol.children).find((el) =>
+        /change nick/i.test(String(el.textContent || ""))
+      );
+      if (changeNickEl && changeNickEl.parentNode === btnsCol) {
+        btnsCol.insertBefore(profBtn, changeNickEl.nextSibling);
+      } else {
+        btnsCol.appendChild(profBtn);
+      }
+    }
+    const lblEl = profBtn.querySelector(".futsal-btn-lbl");
+    const pillEl = profBtn.querySelector(".futsal-prof-pill");
+    const wantLbl = t("Perfis", "Perfiles");
+    const wantPill = "P" + activeProfileId;
+    const wantTitle = t("Gerir perfis da App (máx. 2 contas)", "Gestionar perfiles de la App (máx. 2 cuentas)");
+    if (lblEl && lblEl.textContent !== wantLbl) lblEl.textContent = wantLbl;
+    if (pillEl && pillEl.textContent !== wantPill) pillEl.textContent = wantPill;
+    if (profBtn.title !== wantTitle) profBtn.title = wantTitle;
+  }
+
   function updateLobbyHeroCard(doc, roomList, futsalRow, rs, lm) {
     const splitter = roomList.querySelector(".splitter");
     if (!splitter) return;
@@ -3416,10 +3769,12 @@
       }
     });
     roomList.querySelectorAll("button").forEach((b) => {
-      if (b.classList.contains("futsal-hero-join-btn") || b.classList.contains("futsal-lobby-toggle-rooms-btn")) return;
+      if (b.classList.contains("futsal-hero-join-btn") || b.classList.contains("futsal-lobby-toggle-rooms-btn") || b.classList.contains("futsal-lobby-profiles-btn") || b.classList.contains("futsal-roster-btn")) return;
       const btnTxt = String(b.textContent || "").trim();
       if (/^(create room|join room|join)$/i.test(btnTxt)) {
-        const wantDisp = showAllRoomsInLobby ? "" : "none";
+        const wantHide = !showAllRoomsInLobby;
+        b.classList.toggle("futsal-lobby-btn-hidden", wantHide);
+        const wantDisp = wantHide ? "none" : "";
         if (b.style.display !== wantDisp) b.style.display = wantDisp;
       }
     });
@@ -3429,6 +3784,7 @@
         if (lbl.style.display !== wantDisp) lbl.style.display = wantDisp;
       }
     });
+    ensureLobbyProfilesButton(doc, roomList);
     const rows = roomList.querySelectorAll("tbody tr");
     let futsalRow = null;
     rows.forEach((tr) => {
@@ -3725,5 +4081,37 @@
       }
     } catch (e) { /* ignore */ }
     return "";
+  };
+
+  window.__futsalGetProfileMeta = function () {
+    const readFrom = (st) => {
+      if (!st) return null;
+      const nick = String(st.getItem("player_name") || "").trim().slice(0, 40);
+      const extrapolation = String(st.getItem("extrapolation") || "").trim().slice(0, 12);
+      const rawAuth = String(st.getItem("player_auth_key") || "").trim();
+      if (!nick && !extrapolation && !rawAuth) return null;
+      let authPreview = "";
+      if (rawAuth) {
+        const parts = rawAuth.split(".");
+        const pub = parts.length >= 2 && parts[0] === "idkey" ? parts[1] : rawAuth;
+        authPreview = pub.length > 16 ? (pub.slice(0, 8) + "..." + pub.slice(-6)) : pub;
+      }
+      return { nick, extrapolation, authPreview, hasAuth: !!rawAuth };
+    };
+    try {
+      const direct = readFrom(localStorage);
+      if (direct && (direct.hasAuth || direct.nick)) return direct;
+    } catch (e) { /* ignore */ }
+    try {
+      const frs = document.querySelectorAll("iframe");
+      for (let i = 0; i < frs.length; i++) {
+        const d = frs[i].contentDocument;
+        if (!d || !d.defaultView) continue;
+        const sub = readFrom(d.defaultView.localStorage);
+        if (sub && (sub.hasAuth || sub.nick)) return sub;
+      }
+    } catch (e) { /* ignore */ }
+    const fallbackNick = window.__futsalGetNick ? window.__futsalGetNick() : "";
+    return { nick: fallbackNick, extrapolation: "", authPreview: "", hasAuth: false };
   };
 })();

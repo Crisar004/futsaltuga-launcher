@@ -140,6 +140,8 @@
     "🔄 Procurar updates": "🔄 Buscar updates",
     "💬 Abrir Discord": "💬 Abrir Discord",
     "🌐 Idioma": "🌐 Idioma",
+    "👤 Perfis da App": "👤 Perfiles de la App",
+    "👤 Gerir Perfis": "👤 Gestionar Perfiles",
     "📱 Na App": "📱 En la App",
     "Todos": "Todos",
     "Online": "Online"
@@ -200,11 +202,11 @@
 
     const staticEls = doc.querySelectorAll(
       "h1, h3, button, option, p, label > span, .fps-header-row > span:first-child, " +
-      ".zoom-row > span:first-child, .hub-card-hdr, .hub-card-subhdr, .shop-item-top > span:first-child, " +
+      ".zoom-row > span:first-child, .hub-card-hdr, .hub-card-subhdr, .hub-profiles-lbl, .shop-item-top > span:first-child, " +
       ".vip-sub-hdr > span, .quick-shop-btn > span:first-child, .goals-video-empty > span, .hub-sub"
     );
     staticEls.forEach((el) => {
-      if (!el || el.closest("#hub-profile-content, #hub-rk-table-wrap, #hub-h2h-result, #hub-goals-list, #hub-mod-content, #hub-mod-actions, #hub-mod-roster, #hub-mod-role-badge, #hub-mod-subtabs, #hub-missions-list, #hub-kits-list, #hub-shop-wallet, #vip-sub-mates, #vip-quick-kits-row, #active-perks-cmd-grid, #lang-onboarding-overlay, #quick-app-users-list, #quick-app-users-count, .ft-suggest-menu")) {
+      if (!el || el.closest("#hub-profile-content, #hub-rk-table-wrap, #hub-h2h-result, #hub-goals-list, #hub-mod-content, #hub-mod-actions, #hub-mod-roster, #hub-mod-role-badge, #hub-mod-subtabs, #hub-missions-list, #hub-kits-list, #hub-shop-wallet, #vip-sub-mates, #vip-quick-kits-row, #active-perks-cmd-grid, #lang-onboarding-overlay, #profiles-modal-overlay, #quick-app-users-list, #quick-app-users-count, .ft-suggest-menu, #hub-profile-chip")) {
         return;
       }
       const hasChildEls = el.children && el.children.length > 0;
